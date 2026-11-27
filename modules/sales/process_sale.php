@@ -60,9 +60,9 @@ header('Content-Type: application/json; charset=UTF-8');
 $is_english = current_lang() === 'en';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
-$is_admin = strtolower(
-    (string)($_SESSION['role'] ?? '')
-) === 'admin';
+$is_admin = function_exists('ame_role_is_full_access')
+    ? ame_role_is_full_access($_SESSION['role'] ?? '')
+    : strtolower((string)($_SESSION['role'] ?? '')) === 'admin';
 
 $respond = static function (
     $status,
@@ -486,7 +486,9 @@ try {
     );
 
     $sale_date_raw = substr(trim((string)($data['sale_date'] ?? '')), 0, 10);
-    $sale_is_admin = isset($_SESSION['role']) && strtolower((string)$_SESSION['role']) === 'admin';
+    $sale_is_admin = function_exists('ame_role_is_full_access')
+        ? ame_role_is_full_access($_SESSION['role'] ?? '')
+        : (isset($_SESSION['role']) && strtolower((string)$_SESSION['role']) === 'admin');
     if (!$sale_is_admin || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $sale_date_raw)) {
         $sale_date_raw = date('Y-m-d');
     }

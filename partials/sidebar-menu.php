@@ -14,9 +14,11 @@ if (is_file(__DIR__ . '/../includes/super_admin.php')) {
         ame_super_admin_boot($ame_db_now);
     }
 }
-$is_admin = function_exists('ame_is_admin_like')
-    ? ame_is_admin_like()
-    : (isset($_SESSION['role']) && strtolower((string) $_SESSION['role']) === 'admin');
+$is_admin = function_exists('ame_role_is_full_access')
+    ? ame_role_is_full_access($_SESSION['role'] ?? '')
+    : (function_exists('ame_is_admin_like')
+        ? ame_is_admin_like()
+        : (isset($_SESSION['role']) && strtolower((string) $_SESSION['role']) === 'admin'));
 $script_now = (string)($_SERVER['SCRIPT_NAME'] ?? '');
 $englishAtlas = function_exists('current_lang') && current_lang() === 'en';
 ?>

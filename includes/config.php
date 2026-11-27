@@ -110,7 +110,7 @@ date_default_timezone_set('Asia/Dhaka');
 // ফলে সবসময় ডিফল্ট মান '1.0' ব্যবহার হতো, অর্থাৎ CSS/JS বদলালেও পুরনো
 // ব্রাউজার-ক্যাশ ভাঙত না। এখন এখান থেকে কেন্দ্রীয়ভাবে সেট করা হচ্ছে —
 // ভবিষ্যতে CSS/JS বদলালে শুধু নিচের সংখ্যাটা বাড়ালেই যথেষ্ট।
-define('AME_ASSET_VERSION', '10.98.1015');
+define('AME_ASSET_VERSION', '10.98.1020');
 $sys_version = AME_ASSET_VERSION;
 
 // স্পিড লক: SPEED.txt মুছবেন না। সেটিংস → স্পিড সিস্টেম। docs/performance-standards.md
@@ -121,7 +121,7 @@ $sys_version = AME_ASSET_VERSION;
 
 if (!defined('AME_APP_VERSION')) {
     /* লিটারেল লাগে Easy Update preflight (পুরনো ame_easy_update_read_version_from_root)। */
-    define('AME_APP_VERSION', '10.98.940');
+    define('AME_APP_VERSION', '10.98.1020');
 }
 if (function_exists('opcache_reset')) {
     $ameOpcMark = dirname(__DIR__) . '/storage/opc.ver';
@@ -350,6 +350,9 @@ if (isset($_SESSION['user_id']) && !in_array($current_page, $public_pages, true)
     $last = (int)($_SESSION['last_activity'] ?? time());
     if ((time() - $last) > $idle_limit) {
         ame_clear_session_cookie();
+        if (function_exists('ame_request_wants_json') && ame_request_wants_json()) {
+            ame_json_deny(401, 'সেশন শেষ। আবার সাইন ইন করুন।', 'Session expired. Please sign in again.');
+        }
         header('Location: /login.php?timeout=1');
         exit();
     }
@@ -366,9 +369,16 @@ if (isset($_SESSION['user_id']) && !in_array($current_page, $public_pages, true)
             'logout.php',
         ];
         if (!in_array($current_page, $pw_allowed, true)) {
+            if (function_exists('ame_request_wants_json') && ame_request_wants_json()) {
+                ame_json_deny(403, 'আগে পাসওয়ার্ড পরিবর্তন করুন।', 'Change your password before continuing.');
+            }
             header('Location: /modules/settings/change_password.php?required=1');
             exit();
         }
+    }
+    if (!headers_sent() && !in_array($current_page, ['islamic_audio_stream.php'], true)) {
+        header('Cache-Control: no-store, no-cache, must-revalidate, private');
+        header('Pragma: no-cache');
     }
     if (isset($db) && $db instanceof mysqli) {
         ame_enforce_page_permission($db);

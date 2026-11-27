@@ -158,13 +158,97 @@ function redirect($url) {
     exit();
 }
 
-function admin_only() {
+function ame_request_wants_json(): bool
+{
+    $accept = strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? ''));
+    if (str_contains($accept, 'application/json')) {
+        return true;
+    }
+    $xhr = strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''));
+    if ($xhr === 'xmlhttprequest' || $xhr === 'fetch') {
+        return true;
+    }
+    $script = strtolower(str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '')));
+    $base = basename($script);
+    if (str_ends_with($base, '_api.php') || str_ends_with($base, '_query.php')) {
+        return true;
+    }
+    if (str_contains($script, '/actions/') || str_contains($script, 'process_sale.php')) {
+        return true;
+    }
+    $contentType = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? ''));
+    return str_contains($contentType, 'application/json');
+}
+
+function ame_json_deny(int $status, string $bn, string $en = ''): void
+{
+    if (!headers_sent()) {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, private');
+        header('Pragma: no-cache');
+    }
+    $isEn = function_exists('current_lang') && current_lang() === 'en';
+    echo json_encode([
+        'status' => 'error',
+        'message' => $isEn && $en !== '' ? $en : $bn,
+        'code' => $status,
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit();
+}
+
+function ame_role_key($role): string
+{
+    $raw = trim((string)$role);
+    if ($raw === '') {
+        return '';
+    }
+    $key = strtolower($raw);
+    $aliases = [
+        'owner' => 'admin',
+        'proprietor' => 'admin',
+        'administrator' => 'admin',
+        'superadmin' => 'admin',
+        'super_admin' => 'admin',
+        'super-admin' => 'admin',
+        'মালিক' => 'admin',
+        'এডমিন' => 'admin',
+        'অ্যাডমিন' => 'admin',
+        'sales' => 'cashier',
+        'salesman' => 'cashier',
+        'sales_user' => 'cashier',
+        'সেলস' => 'cashier',
+        'ক্যাশিয়ার' => 'cashier',
+        'ক্যাশিয়ার' => 'cashier',
+        'ম্যানেজার' => 'manager',
+        'purchase' => 'purchase',
+        'purchase_user' => 'purchase',
+        'readonly' => 'viewer',
+        'read-only' => 'viewer',
+        'read_only' => 'viewer',
+        'view-only' => 'viewer',
+        'view_only' => 'viewer',
+    ];
+    return $aliases[$key] ?? $key;
+}
+
+function ame_role_is_full_access($role = null): bool
+{
     if (!empty($_SESSION['is_super_admin'])) {
+        return true;
+    }
+    if ($role === null) {
+        $role = $_SESSION['role'] ?? '';
+    }
+    return ame_role_key($role) === 'admin';
+}
+
+function admin_only() {
+    if (ame_role_is_full_access()) {
         return;
     }
-    $role = strtolower((string) ($_SESSION['role'] ?? ''));
-    if (in_array($role, ['admin', 'super_admin', 'superadmin'], true)) {
-        return;
+    if (function_exists('ame_request_wants_json') && ame_request_wants_json()) {
+        ame_json_deny(403, 'অনুমতি নেই। শুধু অ্যাডমিন এই কাজ করতে পারেন।', 'Permission denied. Only an admin can do this.');
     }
     echo "<script>alert('অনুমতি নেই!'); window.location='/index.php';</script>";
     exit();

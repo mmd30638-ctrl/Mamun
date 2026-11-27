@@ -27,7 +27,9 @@ if (isset($db) && $db instanceof mysqli) {
         $ame_stock_alert_count = ame_stock_alert_count($db);
     }
 }
-$is_admin_hdr = isset($_SESSION['role']) && strtolower((string)$_SESSION['role']) === 'admin';
+$is_admin_hdr = function_exists('ame_role_is_full_access')
+    ? ame_role_is_full_access($_SESSION['role'] ?? '')
+    : (isset($_SESSION['role']) && strtolower((string)$_SESSION['role']) === 'admin');
 $ame_language_return = (string)($_SERVER['REQUEST_URI'] ?? '/index.php');
 if (
     $ame_language_return === ''
@@ -362,7 +364,7 @@ html body .master-header-fixed .hdr-icon-btn .hdr-badge.hdr-badge-stock{backgrou
         </a>
         <?php endif; ?>
 
-        <?php if (!empty($_SESSION['user_id'])): ?>
+        <?php if (!empty($_SESSION['user_id']) && ($is_admin_hdr || (isset($db) && $db instanceof mysqli && has_permission($db, 'm-sales-returns')))): ?>
         <a href="/modules/returns/index.php" class="hdr-icon-btn hdr-i-return" title="<?php echo current_lang() === 'en' ? 'Sales return' : 'বিক্রয় ফেরত'; ?>">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 7H4.5v2.5M17 17h2.5V14.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 8.8A7.2 7.2 0 0 1 18.4 9.2M19 15.2A7.2 7.2 0 0 1 5.6 14.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </a>

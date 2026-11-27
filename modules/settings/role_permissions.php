@@ -97,13 +97,15 @@ if ($edit_id > 0) {
 
 $checked = [];
 if ($edit) {
-    if (strtolower((string)$edit['role']) === 'admin') {
+    if (function_exists('ame_role_is_full_access') && ame_role_is_full_access($edit['role'] ?? '')) {
         $checked = array_keys($modules);
     } elseif ((int)($edit['use_custom_perms'] ?? 0) === 1) {
         $checked = ame_user_permission_keys($db, (int)$edit['id']);
     } else {
-        $role = (string)$edit['role'];
-        $pr = $db->prepare("SELECT module_key FROM role_permissions WHERE role_key=?");
+        $role = function_exists('ame_role_key')
+            ? ame_role_key($edit['role'] ?? '')
+            : strtolower((string)$edit['role']);
+        $pr = $db->prepare("SELECT module_key FROM role_permissions WHERE LOWER(role_key)=?");
         if ($pr) {
             $pr->bind_param('s', $role);
             $pr->execute();

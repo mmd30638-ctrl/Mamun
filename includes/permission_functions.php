@@ -51,6 +51,61 @@ function ensure_permission_schema($db) {
     if (function_exists('ame_schema_stamp')) {
         ame_schema_stamp('permission_schema', true);
     }
+    ame_seed_default_role_permissions($db);
+}
+
+function ame_default_role_modules(): array
+{
+    return [
+        'manager' => [
+            'm-sales', 'm-sales-report', 'm-sales-returns',
+            'm-purchase', 'm-purchase-returns', 'm-inv', 'm-workshop',
+            'm-customers', 'm-suppliers', 'm-transactions', 'm-acc',
+            'm-hrm', 'm-reports', 'm-pulse',
+        ],
+        'cashier' => ['m-sales', 'm-sales-returns', 'm-customers'],
+        'sales' => ['m-sales', 'm-sales-returns', 'm-customers'],
+        'purchase' => ['m-purchase', 'm-purchase-returns', 'm-suppliers', 'm-inv'],
+        'employee' => ['m-hrm', 'm-sales'],
+        'family' => ['m-family'],
+        'viewer' => ['m-sales-report', 'm-reports'],
+    ];
+}
+
+function ame_seed_default_role_permissions($db): void
+{
+    if (!($db instanceof mysqli)) {
+        return;
+    }
+    static $seeded = false;
+    if ($seeded) {
+        return;
+    }
+    $seeded = true;
+    foreach (ame_default_role_modules() as $role => $modules) {
+        $role = ame_role_key($role);
+        $count = 0;
+        $chk = $db->prepare('SELECT COUNT(*) AS n FROM role_permissions WHERE LOWER(role_key) = ?');
+        if ($chk) {
+            $chk->bind_param('s', $role);
+            $chk->execute();
+            $row = $chk->get_result()->fetch_assoc();
+            $count = (int)($row['n'] ?? 0);
+            $chk->close();
+        }
+        if ($count > 0) {
+            continue;
+        }
+        $ins = $db->prepare('INSERT IGNORE INTO role_permissions (role_key, module_key) VALUES (?, ?)');
+        if (!$ins) {
+            continue;
+        }
+        foreach ($modules as $mod) {
+            $ins->bind_param('ss', $role, $mod);
+            $ins->execute();
+        }
+        $ins->close();
+    }
 }
 
 function get_all_modules()
@@ -115,7 +170,7 @@ function ame_user_permission_keys(mysqli $db, int $user_id): array
 
 function has_permission($db, $module_key) {
     if (!isset($_SESSION['role'])) return false;
-    if (strtolower((string)$_SESSION['role']) === 'admin') return true;
+    if (ame_role_is_full_access($_SESSION['role'] ?? '')) return true;
 
     // পারফরম্যান্স ফিক্স: একই পেজে (যেমন সাইডবার রেন্ডার করার সময়)
     // has_permission() বারবার একই module_key দিয়ে কল হয় না ঠিকই, কিন্তু
@@ -162,12 +217,13 @@ function has_permission($db, $module_key) {
         }
     }
 
-    $stmt = $db->prepare("SELECT id FROM role_permissions WHERE role_key = ? AND module_key = ?");
+    $roleKey = ame_role_key($_SESSION['role'] ?? '');
+    $stmt = $db->prepare("SELECT id FROM role_permissions WHERE LOWER(role_key) = ? AND module_key = ?");
     if (!$stmt) {
         error_log('has_permission: prepare(role_permissions) failed — ' . $db->error);
         return $resultCache[$cacheKey] = false;
     }
-    $stmt->bind_param("ss", $_SESSION['role'], $module_key);
+    $stmt->bind_param("ss", $roleKey, $module_key);
     $stmt->execute();
     $has = $stmt->get_result()->num_rows > 0;
     $stmt->close();
@@ -275,18 +331,19 @@ function ame_enforce_page_permission(mysqli $db): void
         header('Location: /index.php');
         exit;
     }
-    if (strtolower((string)($_SESSION['role'] ?? '')) === 'admin') {
+    if (ame_role_is_full_access($_SESSION['role'] ?? '')) {
         return;
     }
     $mod = ame_module_for_request();
-    if ($mod === 'm-sales-returns' && !empty($_SESSION['user_id'])) {
-        return;
-    }
     if ($mod && !has_permission($db, $mod)) {
         if ($mod === 'm-hrm' && str_contains($path, '/modules/reports/employee_report') && has_permission($db, 'm-reports')) {
             return;
         }
+        if (function_exists('ame_request_wants_json') && ame_request_wants_json()) {
+            ame_json_deny(403, 'এই অংশ ব্যবহারের অনুমতি নেই। অ্যাডমিন পারমিশন দিলে খুলবে।', 'You do not have permission for this section.');
+        }
         http_response_code(403);
+        header('Cache-Control: no-store, no-cache, must-revalidate, private');
         die('❌ এই অংশ ব্যবহারের অনুমতি নেই। অ্যাডমিন পারমিশন দিলে খুলবে।');
     }
 }
@@ -294,11 +351,18 @@ function ame_enforce_page_permission(mysqli $db): void
 function require_permission($db, string $module_key): void
 {
     if (!isset($_SESSION['user_id'])) {
+        if (function_exists('ame_request_wants_json') && ame_request_wants_json()) {
+            ame_json_deny(401, 'আগে সাইন ইন করুন।', 'Please sign in first.');
+        }
         header('Location: /login.php');
         exit;
     }
     if (!has_permission($db, $module_key)) {
+        if (function_exists('ame_request_wants_json') && ame_request_wants_json()) {
+            ame_json_deny(403, 'এই মডিউল ব্যবহারের অনুমতি নেই।', 'You do not have permission for this module.');
+        }
         http_response_code(403);
+        header('Cache-Control: no-store, no-cache, must-revalidate, private');
         die('❌ এই মডিউল ব্যবহারের অনুমতি নেই।');
     }
 }

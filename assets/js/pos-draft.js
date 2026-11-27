@@ -5,7 +5,7 @@
  */
 
 (function () {
-    const draftIdInput = document.getElementById(
+    let draftIdInput = document.getElementById(
         'currentDraftId'
     );
 
@@ -37,7 +37,7 @@
         'currentDraftLabel'
     );
 
-    const paymentRowsBox = document.getElementById(
+    let paymentRowsBox = document.getElementById(
         'posPaymentRows'
     );
 
@@ -45,16 +45,23 @@
         'posPaymentRowTemplate'
     );
 
-    if (
-        !draftIdInput
-        || !saveButton
-        || !openButton
-        || !drawer
-        || !listBox
-        || !paymentRowsBox
-        || !paymentTemplate
-    ) {
+    if (!draftIdInput) {
+        draftIdInput = document.createElement('input');
+        draftIdInput.type = 'hidden';
+        draftIdInput.id = 'currentDraftId';
+        document.body.appendChild(draftIdInput);
+    }
+
+    if (!saveButton || !drawer) {
+        window.ameSaveCurrentDraft = function () {
+            window.alert('ড্রাফট সেভ করা যায়নি। পাতা রিফ্রেশ করুন।');
+        };
         return;
+    }
+
+    if (!paymentRowsBox) {
+        paymentRowsBox = document.querySelector('.pos-payment-rows')
+            || document.createElement('div');
     }
 
     const initialPaymentRow = paymentRowsBox
@@ -150,10 +157,13 @@
 
     async function jsonRequest(url, options = {}) {
         const headers = Object.assign({
-            'X-CSRF-Token': window.AME_CSRF_TOKEN || ''
+            'Accept': 'application/json',
+            'X-CSRF-Token': window.AME_CSRF_TOKEN || '',
+            'X-Requested-With': 'fetch'
         }, options.headers || {});
         const response = await fetch(url, {
             credentials: 'same-origin',
+            cache: 'no-store',
             ...options,
             headers: headers
         });
@@ -164,6 +174,14 @@
         try {
             result = JSON.parse(responseText);
         } catch (error) {
+            if (response.status === 401 || /login\.php/i.test(responseText)) {
+                throw new Error(isEnglish ? 'Please sign in again.' : 'আবার সাইন ইন করুন।');
+            }
+            if (response.status === 403) {
+                throw new Error(isEnglish
+                    ? 'You do not have permission for this action.'
+                    : 'এই কাজের অনুমতি নেই।');
+            }
             throw new Error(words.invalidResponse);
         }
 
@@ -740,6 +758,9 @@
     }
 
     function paintDraftPage() {
+        if (!listBox) {
+            return;
+        }
         listBox.replaceChildren();
         paintDraftPager();
 
@@ -847,6 +868,9 @@
         draftCache = [];
         draftPage = 0;
         paintDraftPager();
+        if (!listBox) {
+            return;
+        }
         listBox.replaceChildren();
         listBox.appendChild(tableMessageRow(words.loading));
 
@@ -860,6 +884,9 @@
             draftCache = [];
             draftPage = 0;
             paintDraftPager();
+            if (!listBox) {
+                return;
+            }
             listBox.replaceChildren();
             listBox.appendChild(
                 tableMessageRow(error.message || words.failed)
@@ -1138,14 +1165,16 @@
         saveDraft
     );
 
-    openButton.addEventListener(
-        'click',
-        function () {
-            hideFlyout();
-            hideCompleteDrawer();
-            showDrawer();
-        }
-    );
+    if (openButton) {
+        openButton.addEventListener(
+            'click',
+            function () {
+                hideFlyout();
+                hideCompleteDrawer();
+                showDrawer();
+            }
+        );
+    }
 
     var termHist = document.getElementById('amePosTermHist');
     var recentToggle = document.getElementById('amePosRecentToggle');

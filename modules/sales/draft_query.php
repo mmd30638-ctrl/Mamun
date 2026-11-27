@@ -10,13 +10,14 @@ ensure_sales_schema($db);
 require_once '../../includes/sales/sale_draft.php';
 
 header('Content-Type: application/json; charset=UTF-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
 
 $is_english = current_lang() === 'en';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
-$is_admin = strtolower(
-    (string)($_SESSION['role'] ?? '')
-) === 'admin';
+$is_admin = function_exists('ame_role_is_full_access')
+    ? ame_role_is_full_access($_SESSION['role'] ?? '')
+    : strtolower((string)($_SESSION['role'] ?? '')) === 'admin';
 
 $respond = static function (
     $status,
@@ -42,6 +43,16 @@ if ($user_id <= 0) {
         $is_english
             ? 'Please sign in first.'
             : 'আগে সাইন ইন করুন।'
+    );
+}
+
+if (function_exists('has_permission') && !has_permission($db, 'm-sales')) {
+    http_response_code(403);
+    $respond(
+        'error',
+        $is_english
+            ? 'You do not have permission to open sales drafts.'
+            : 'বিক্রয় ড্রাফট দেখার অনুমতি নেই।'
     );
 }
 

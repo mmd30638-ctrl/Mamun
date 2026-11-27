@@ -12,13 +12,14 @@ require_once '../../includes/sales/sale_finance.php';
 require_once '../../includes/sales/sale_draft.php';
 
 header('Content-Type: application/json; charset=UTF-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
 
 $is_english = current_lang() === 'en';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
-$is_admin = strtolower(
-    (string)($_SESSION['role'] ?? '')
-) === 'admin';
+$is_admin = function_exists('ame_role_is_full_access')
+    ? ame_role_is_full_access($_SESSION['role'] ?? '')
+    : strtolower((string)($_SESSION['role'] ?? '')) === 'admin';
 
 $respond = static function (
     $status,
@@ -45,6 +46,16 @@ if ($user_id <= 0) {
     );
 }
 
+if (function_exists('has_permission') && !has_permission($db, 'm-sales')) {
+    http_response_code(403);
+    $respond(
+        'error',
+        $is_english
+            ? 'You do not have permission to save a sales draft.'
+            : 'বিক্রয় ড্রাফট সংরক্ষণের অনুমতি নেই।'
+    );
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
 
@@ -56,9 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     );
 }
 
-if (function_exists('ame_party_balance_allow_write')) {
-    ame_party_balance_allow_write($db);
-}
+/* Draft rows are not posted sales: do not arm ledger write / party baseline. */
 
 $data = json_decode(
     (string)file_get_contents('php://input'),
@@ -316,23 +325,10 @@ try {
 
     $extra_payment = (float)$settlement['extra_cash'];
 
-    $due_adjustment = function_exists('ame_sale_resolve_due_adjustment')
-        ? ame_sale_resolve_due_adjustment($customer_id, (float)$previous_balance, $extra_payment, !empty($data['adjust_due']))
-        : (($customer_id !== null && !empty($data['adjust_due'])) ? $extra_payment : 0);
-
-    $change_amount = max(
-        0,
-        $extra_payment - $due_adjustment
-    );
-
-    $customer_balance_after = ame_balance_book(
-        'sale',
-        $previous_balance,
-        $grand_total,
-        $paid_for_sale,
-        null,
-        $due_adjustment
-    )['total'];
+    /* Draft must not post due-adjustment or customer ledger movement. */
+    $due_adjustment = 0.0;
+    $change_amount = max(0, $extra_payment);
+    $customer_balance_after = $previous_balance;
 
     $primary_account_id =
         $payment_data['primary_account_id'];

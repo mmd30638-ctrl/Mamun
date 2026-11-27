@@ -10,5 +10,10 @@ if (function_exists('log_activity') && !empty($_SESSION['user_id'])) {
 }
 $ame_idle_lock = isset($_GET['idle']) && (string) $_GET['idle'] === '1';
 ame_clear_session_cookie();
+if (!headers_sent()) {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+}
 header('Location: /login.php' . ($ame_idle_lock ? '?timeout=1' : ''));
 exit;

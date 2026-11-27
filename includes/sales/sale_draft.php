@@ -49,6 +49,20 @@ function ame_draft_find(
     return $draft ?: null;
 }
 
+function ame_draft_user_can_write($user_id, $is_admin): bool
+{
+    if ($is_admin) {
+        return true;
+    }
+    if ((int)$user_id <= 0) {
+        return false;
+    }
+    if (function_exists('ame_role_key') && ame_role_key($_SESSION['role'] ?? '') === 'viewer') {
+        return false;
+    }
+    return true;
+}
+
 function ame_draft_assert_editable(
     $db,
     $draft_id,
@@ -56,6 +70,14 @@ function ame_draft_assert_editable(
     $is_admin,
     $is_english
 ) {
+    if (!ame_draft_user_can_write($user_id, $is_admin)) {
+        ame_sale_fail(
+            $is_english,
+            'ড্রাফট সম্পাদনার অনুমতি নেই।',
+            'You do not have permission to edit a draft.'
+        );
+    }
+
     $draft = ame_draft_find(
         $db,
         $draft_id,
