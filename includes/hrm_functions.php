@@ -1363,9 +1363,18 @@ function ame_worker_month_rows($db, $ym) {
     return $rows;
 }
 
-function ame_worker_statement($db, $employee_id, $ym) {
+function ame_worker_statement($db, $employee_id, $ym, string $day = '') {
     $employee_id = (int)$employee_id;
-    [$ym, $from, $to] = ame_month_bounds($ym);
+    $day = trim($day);
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+        $ym = substr($day, 0, 7);
+        $from = $day . ' 00:00:00';
+        $to = date('Y-m-d', strtotime($day . ' +1 day')) . ' 00:00:00';
+    } else {
+        [$ym, $from, $to] = ame_month_bounds($ym);
+        $from = $from . ' 00:00:00';
+        $to = $to . ' 00:00:00';
+    }
 
     $emp = null;
     $es = $db->prepare("SELECT id, name, phone, employee_code, designation, service_share_percent FROM employees WHERE id = ?");
@@ -1442,7 +1451,8 @@ function ame_worker_statement($db, $employee_id, $ym) {
         'ym' => $ym,
         'from' => $from,
         'to' => $to,
-        'label' => date('F Y', strtotime($from)),
+        'day' => $day,
+        'label' => $day !== '' ? date('d/m/Y', strtotime($day)) : date('F Y', strtotime($from)),
         'lines' => $lines,
         'payouts' => $payouts,
         'service_total' => $service_total,
@@ -2301,7 +2311,7 @@ function ame_staff_paid_salary_row(array $by_emp, int $employee_id, string $mode
         if (in_array($st, ['reversed', 'cancelled'], true)) {
             continue;
         }
-        if ($mode === 'daily') {
+        if ($mode === 'daily' || $mode === 'percentage' || $mode === 'work') {
             if ((string)($row['payment_date'] ?? '') === $pay_date) {
                 return $row;
             }
@@ -2351,15 +2361,24 @@ function ame_staff_engineer_id(mysqli $db, int $employee_id): int
     return (int)($row['id'] ?? 0);
 }
 
-function ame_staff_month_jobs(mysqli $db, int $employee_id, string $ym): array
+function ame_staff_month_jobs(mysqli $db, int $employee_id, string $ym, string $day = ''): array
 {
-    [$ym, $from, $to] = ame_month_bounds($ym);
+    $day = trim($day);
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+        $ym = substr($day, 0, 7);
+        $from = $day . ' 00:00:00';
+        $to = date('Y-m-d', strtotime($day . ' +1 day')) . ' 00:00:00';
+    } else {
+        [$ym, $from, $to] = ame_month_bounds($ym);
+        $from = $from . ' 00:00:00';
+        $to = $to . ' 00:00:00';
+    }
     $jobs = [];
     $total = 0.0;
     $share = 0.0;
     $houses = [];
 
-    $sql = "SELECT sc.id, sc.sale_id, sc.service_amount, sc.commission_amount, sc.service_type, sc.created_at,
+    $sql = "SELECT sc.id, sc.sale_id, sc.service_amount, sc.commission_amount, sc.service_type, sc.status, sc.created_at,
                    s.invoice_number, s.guest_customer_name,
                    c.name AS customer_name, c.address AS customer_address, c.phone AS customer_phone
             FROM service_commissions sc
@@ -2391,6 +2410,7 @@ function ame_staff_month_jobs(mysqli $db, int $employee_id, string $ym): array
                 'job' => (string)($row['service_type'] ?? ''),
                 'amount' => (float)$row['service_amount'],
                 'share' => (float)$row['commission_amount'],
+                'status' => (string)($row['status'] ?? ''),
                 'at' => (string)($row['created_at'] ?? ''),
             ];
             $total += (float)$row['service_amount'];

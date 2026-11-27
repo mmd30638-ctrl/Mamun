@@ -6,8 +6,10 @@ require_once '../../includes/employee_hub.php';
 ensure_hrm_schema($db);
 ame_emp_hub_schema($db);
 
+$classic_month = (string)($_POST['classic_month'] ?? '') === '1';
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
-    header('Location: employee_list.php');
+    header('Location: pay_salary.php');
     exit;
 }
 
@@ -34,12 +36,13 @@ if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $pay_date)) {
 }
 $acc_id = (int)($_POST['account_id'] ?? 0);
 
-$fail = static function (string $msg) use ($emp_id, $month, $pay_date): void {
-    header('Location: employee_list.php?' . http_build_query(array_filter([
-        'emp' => $emp_id > 0 ? $emp_id : null,
-        'open' => 'salary',
+$fail = static function (string $msg) use ($emp_id, $month, $pay_date, $classic_month): void {
+    $modeBack = strtolower(trim((string)($_POST['mode'] ?? '')));
+    header('Location: pay_salary.php?' . http_build_query(array_filter([
+        'id' => $emp_id > 0 ? $emp_id : null,
         'month' => $month,
-        'd' => $pay_date,
+        'pay_date' => $pay_date,
+        'mode' => in_array($modeBack, ['percentage', 'daily', 'monthly'], true) ? $modeBack : null,
         'err' => $msg,
     ])));
     exit;
@@ -61,8 +64,16 @@ if (is_file('../../includes/attendance_functions.php')) {
 }
 $today = date('Y-m-d');
 $pay_rule = ame_emp_hub_pay_rule_on($db, $emp, $pay_date);
-$pay_mode_early = ame_emp_hub_valid_pay_mode((string)$pay_rule['payment_type']);
+$pay_mode_early = $classic_month && function_exists('ame_staff_pay_mode')
+    ? ame_staff_pay_mode($emp)
+    : ame_emp_hub_valid_pay_mode((string)$pay_rule['payment_type']);
+if ($pay_mode_early === 'percentage' || $pay_mode_early === 'work') {
+    $pay_mode_early = 'percentage';
+}
 if ($pay_mode_early === 'daily') {
+    $classic_month = false;
+}
+if ($pay_mode_early === 'daily' && !$classic_month) {
     $att = function_exists('get_attendance_row') ? get_attendance_row($db, $emp_id, $pay_date) : null;
     $present = $att && in_array((string)($att['status'] ?? ''), ['Present', 'Late'], true);
     if (!$present && $pay_date === $today && function_exists('ame_staff_is_duty_active')) {
@@ -87,7 +98,7 @@ if ($days < 1) {
 if ($days > 31) {
     $days = 31;
 }
-if ($pay_mode === 'daily' && $days !== 1) {
+if ($pay_mode === 'daily' && $days !== 1 && !$classic_month) {
     $fail('দৈনিক বেতন একবারে এক তারিখের জন্য দিন। এতে একই দিনের বেতন ডাবল হবে না।');
 }
 $manual_bonus = round(max(0, (float)($_POST['bonus_amount'] ?? 0)), 2);
@@ -131,7 +142,7 @@ if (!in_array($pay_method, ['cash', 'bank', 'mobile', 'other'], true)) {
     $pay_method = 'cash';
 }
 
-$salary_lock_name = 'salary_' . $emp_id . '_' . (in_array($pay_mode, ['monthly', 'mixed'], true) ? $month : $pay_date);
+$salary_lock_name = 'salary_' . $emp_id . '_' . (($classic_month || in_array($pay_mode, ['monthly', 'mixed'], true)) ? $month : $pay_date);
 $salary_lock_name = substr($salary_lock_name, 0, 60);
 $salary_lock_stmt = $db->prepare('SELECT GET_LOCK(?, 10) locked');
 $salary_lock_stmt->bind_param('s', $salary_lock_name);
@@ -145,7 +156,7 @@ if (!$salary_locked) {
 ensure_employee_advance_schema($db);
 $db->begin_transaction();
 try {
-    if (in_array($pay_mode, ['monthly', 'mixed'], true)) {
+    if ($classic_month || in_array($pay_mode, ['monthly', 'mixed'], true)) {
         $dup = $db->prepare("SELECT id FROM salaries WHERE employee_id = ? AND month_year = ? AND (status IS NULL OR status NOT IN ('reversed','cancelled')) LIMIT 1 FOR UPDATE");
         $dup->bind_param('is', $emp_id, $month);
         $dup->execute();
@@ -154,7 +165,7 @@ try {
         if ($dup_row) {
             throw new Exception('এই কর্মীর এই মাসের বেতন আগেই দেওয়া আছে।');
         }
-    } elseif (!in_array($pay_mode, ['percentage', 'work'], true)) {
+    } else {
         $dup = $db->prepare("SELECT id FROM salaries WHERE employee_id = ? AND payment_date = ? AND (status IS NULL OR status NOT IN ('reversed','cancelled')) LIMIT 1 FOR UPDATE");
         $dup->bind_param('is', $emp_id, $pay_date);
         $dup->execute();
@@ -166,7 +177,10 @@ try {
     }
 
     $pay_scope = (($_POST['pay_scope'] ?? 'today') === 'all') ? 'all' : 'today';
-    $only_day = $pay_scope === 'today' || $pay_mode === 'daily';
+    if ($classic_month) {
+        $pay_scope = 'all';
+    }
+    $only_day = $classic_month ? false : ($pay_scope === 'today' || $pay_mode === 'daily');
     $jobPending = ame_emp_hub_pending_job_share($db, $emp, $emp_id, $pay_date, $only_day, true);
     $workPending = [
         'ids' => $jobPending['work_ids'],
@@ -179,8 +193,9 @@ try {
         'ids' => $jobPending['commission_ids'],
         'amount' => (float)$jobPending['service_share'],
     ];
+    $daily_rate = round((float)($pay_rule['daily_rate'] ?? $emp['salary'] ?? 0), 2);
     $base_amount = $pay_mode === 'daily'
-        ? round((float)($pay_rule['daily_rate'] ?? 0), 2)
+        ? round($daily_rate * ($classic_month ? max(1, $days) : 1), 2)
         : (in_array($pay_mode, ['monthly', 'mixed'], true)
             ? round((float)($pay_rule['monthly_salary'] ?? $emp['salary'] ?? 0), 2)
             : 0.0);
@@ -294,7 +309,14 @@ try {
     $release->execute();
     $release->close();
     log_activity('Salary Paid', 'HRM', 'Employee ID: ' . $emp_id . ' cash ' . $cash . ' advance-cut ' . $adv_cut . ' (' . $pay_date . ')');
-    header('Location: employee_list.php?open=salary&emp=' . (int)$emp_id);
+    $modeBack = strtolower(trim((string)($_POST['mode'] ?? '')));
+    header('Location: pay_salary.php?' . http_build_query(array_filter([
+        'id' => $emp_id > 0 ? $emp_id : null,
+        'month' => $month,
+        'pay_date' => $pay_date,
+        'mode' => in_array($modeBack, ['percentage', 'daily', 'monthly'], true) ? $modeBack : null,
+        'ok' => 1,
+    ])));
     exit;
 } catch (Throwable $e) {
     $db->rollback();
