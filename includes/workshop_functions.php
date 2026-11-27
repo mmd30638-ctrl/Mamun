@@ -854,19 +854,22 @@ function ame_workshop_engineers($db): array
     if (is_file(__DIR__ . '/staff_duty.php')) {
         require_once __DIR__ . '/attendance_functions.php';
         require_once __DIR__ . '/staff_duty.php';
-        if (function_exists('ame_staff_duty_roster')) {
+        $roster = [];
+        if (function_exists('ame_staff_sales_roster')) {
+            $roster = ame_staff_sales_roster($db);
+        } elseif (function_exists('ame_staff_duty_roster')) {
             $roster = ame_staff_duty_roster($db);
-            if ($roster) {
-                return array_map(static function ($row) {
-                    return [
-                        'id' => (int)$row['id'],
-                        'name' => (string)$row['name'],
-                        'employee_id' => (int)($row['employee_id'] ?? 0),
-                        'present' => !empty($row['present']),
-                        'activated_at' => (string)($row['activated_at'] ?? ''),
-                    ];
-                }, $roster);
-            }
+        }
+        if ($roster) {
+            return array_map(static function ($row) {
+                return [
+                    'id' => (int)$row['id'],
+                    'name' => (string)$row['name'],
+                    'employee_id' => (int)($row['employee_id'] ?? 0),
+                    'present' => !empty($row['present']),
+                    'activated_at' => (string)($row['activated_at'] ?? ''),
+                ];
+            }, $roster);
         }
     }
     $table = @$db->query("SHOW TABLES LIKE 'engineers'");

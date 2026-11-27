@@ -413,7 +413,9 @@ html body .master-header-fixed .hdr-icon-btn .hdr-badge.hdr-badge-stock{backgrou
             if (is_file(__DIR__ . '/../includes/staff_duty.php')) {
                 require_once __DIR__ . '/../includes/attendance_functions.php';
                 require_once __DIR__ . '/../includes/staff_duty.php';
-                if (function_exists('ame_staff_duty_roster')) {
+                if (function_exists('ame_staff_sales_roster')) {
+                    $ame_duty_roster = ame_staff_sales_roster($db);
+                } elseif (function_exists('ame_staff_duty_roster')) {
                     $ame_duty_roster = ame_staff_duty_roster($db);
                 }
             }

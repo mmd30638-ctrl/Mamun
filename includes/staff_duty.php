@@ -242,8 +242,39 @@ function ame_staff_status_flag_active($status): bool
     return $st === '' || $st === 'active' || $st === '1' || $st === 'on';
 }
 
+function ame_staff_row_user_life(array $user): string
+{
+    if (function_exists('ame_user_life')) {
+        return ame_user_life($user);
+    }
+    if (trim((string) ($user['purged_at'] ?? '')) !== '') {
+        return 'purged';
+    }
+    if (trim((string) ($user['removed_at'] ?? '')) !== '') {
+        return 'removed';
+    }
+    if (function_exists('ame_user_row_active')) {
+        return ame_user_row_active($user) ? 'active' : 'inactive';
+    }
+    return ame_staff_status_flag_active($user['status'] ?? 1) ? 'active' : 'inactive';
+}
+
+function ame_staff_row_employee_life(array $emp): string
+{
+    if (function_exists('ame_employee_life')) {
+        return ame_employee_life($emp);
+    }
+    if (trim((string) ($emp['purged_at'] ?? '')) !== '') {
+        return 'purged';
+    }
+    if (trim((string) ($emp['removed_at'] ?? '')) !== '') {
+        return 'removed';
+    }
+    return ame_staff_status_flag_active($emp['status'] ?? 'active') ? 'active' : 'inactive';
+}
+
 /**
- * Same সক্রিয় badge as ব্যবহারকারী: live employee, and if a login exists it must be active.
+ * Same সক্রিয় count as ব্যবহারকারী: active login, or staff with no login whose employee is active.
  */
 function ame_staff_sale_visible(mysqli $db, array $row): bool
 {
@@ -261,10 +292,57 @@ function ame_staff_sale_visible(mysqli $db, array $row): bool
             $st->close();
         }
     }
-    if ($empId <= 0) {
+
+    $sawLogin = false;
+    $sawActiveLogin = false;
+    if (ame_staff_has_table($db, 'users')) {
+        $userSql = 'SELECT id, status';
+        if (ame_staff_has_col($db, 'users', 'removed_at')) {
+            $userSql .= ', removed_at';
+        }
+        if (ame_staff_has_col($db, 'users', 'purged_at')) {
+            $userSql .= ', purged_at';
+        }
+        $where = [];
+        $params = [];
+        $types = '';
+        if ($empId > 0 && ame_staff_has_col($db, 'users', 'employee_id')) {
+            $where[] = 'employee_id = ?';
+            $params[] = $empId;
+            $types .= 'i';
+        }
+        if ($userId > 0) {
+            $where[] = 'id = ?';
+            $params[] = $userId;
+            $types .= 'i';
+        }
+        if ($where !== []) {
+            $st = @$db->prepare($userSql . ' FROM users WHERE ' . implode(' OR ', $where));
+            if ($st) {
+                $st->bind_param($types, ...$params);
+                $st->execute();
+                $res = $st->get_result();
+                while ($res && ($user = $res->fetch_assoc())) {
+                    $life = ame_staff_row_user_life($user);
+                    if ($life === 'purged' || $life === 'removed') {
+                        continue;
+                    }
+                    $sawLogin = true;
+                    if ($life === 'active') {
+                        $sawActiveLogin = true;
+                    }
+                }
+                $st->close();
+            }
+        }
+    }
+    if ($sawActiveLogin) {
+        return true;
+    }
+    if ($sawLogin) {
         return false;
     }
-    if (!ame_staff_has_table($db, 'employees')) {
+    if ($empId <= 0 || !ame_staff_has_table($db, 'employees')) {
         return false;
     }
     $empSql = 'SELECT id, status';
@@ -286,71 +364,7 @@ function ame_staff_sale_visible(mysqli $db, array $row): bool
     if (!$emp) {
         return false;
     }
-    if (function_exists('ame_employee_life')) {
-        if (ame_employee_life($emp) !== 'active') {
-            return false;
-        }
-    } else {
-        if (trim((string) ($emp['removed_at'] ?? '')) !== '' || trim((string) ($emp['purged_at'] ?? '')) !== '') {
-            return false;
-        }
-        if (!ame_staff_status_flag_active($emp['status'] ?? 'active')) {
-            return false;
-        }
-    }
-
-    if (!ame_staff_has_table($db, 'users') || !ame_staff_has_col($db, 'users', 'employee_id')) {
-        return true;
-    }
-    $userSql = 'SELECT id, status';
-    if (ame_staff_has_col($db, 'users', 'removed_at')) {
-        $userSql .= ', removed_at';
-    }
-    if (ame_staff_has_col($db, 'users', 'purged_at')) {
-        $userSql .= ', purged_at';
-    }
-    $userSql .= ' FROM users WHERE employee_id = ?';
-    $params = [$empId];
-    $types = 'i';
-    if ($userId > 0) {
-        $userSql .= ' OR id = ?';
-        $params[] = $userId;
-        $types .= 'i';
-    }
-    $st = @$db->prepare($userSql);
-    if (!$st) {
-        return true;
-    }
-    $st->bind_param($types, ...$params);
-    $st->execute();
-    $res = $st->get_result();
-    $sawLogin = false;
-    $sawActive = false;
-    while ($res && ($user = $res->fetch_assoc())) {
-        if (function_exists('ame_user_life')) {
-            $life = ame_user_life($user);
-            if ($life === 'purged' || $life === 'removed') {
-                continue;
-            }
-            $sawLogin = true;
-            if ($life === 'active') {
-                $sawActive = true;
-            }
-            continue;
-        }
-        if (trim((string) ($user['removed_at'] ?? '')) !== '' || trim((string) ($user['purged_at'] ?? '')) !== '') {
-            continue;
-        }
-        $sawLogin = true;
-        if (function_exists('ame_user_row_active') ? ame_user_row_active($user) : ame_staff_status_flag_active($user['status'] ?? 1)) {
-            $sawActive = true;
-        }
-    }
-    $st->close();
-    if ($sawLogin && !$sawActive) {
-        return false;
-    }
-    return true;
+    return ame_staff_row_employee_life($emp) === 'active';
 }
 
 /**
@@ -407,9 +421,15 @@ function ame_staff_duty_merge_logins(mysqli $db, array $rows): array
             $byEmp[$emp] = $i;
         }
     }
-    $sql = 'SELECT id, username, employee_id';
+    $sql = 'SELECT id, username, employee_id, status';
     if (ame_staff_has_col($db, 'users', 'full_name')) {
         $sql .= ', full_name';
+    }
+    if (ame_staff_has_col($db, 'users', 'removed_at')) {
+        $sql .= ', removed_at';
+    }
+    if (ame_staff_has_col($db, 'users', 'purged_at')) {
+        $sql .= ', purged_at';
     }
     $sql .= ' FROM users';
     $where = [];
@@ -432,6 +452,9 @@ function ame_staff_duty_merge_logins(mysqli $db, array $rows): array
         $uname = trim((string) ($u['username'] ?? ''));
         $fname = trim((string) ($u['full_name'] ?? ''));
         if ($uid <= 0) {
+            continue;
+        }
+        if (ame_staff_row_user_life($u) !== 'active') {
             continue;
         }
         if ($emp > 0 && isset($byEmp[$emp])) {
@@ -922,8 +945,14 @@ function ame_staff_duty_roster(mysqli $db): array
     if (function_exists('ame_engineer_bill_expand_roster')) {
         $rows = ame_engineer_bill_expand_roster($db, $rows);
     }
-    $rosterCache = $rows;
-    return $rows;
+    $active = [];
+    foreach ($rows as $row) {
+        if (ame_staff_sale_visible($db, $row)) {
+            $active[] = $row;
+        }
+    }
+    $rosterCache = $active;
+    return $rosterCache;
 }
 
 function ame_staff_has_table(mysqli $db, string $table): bool
