@@ -2250,9 +2250,17 @@ function ame_staff_month_jobs(mysqli $db, int $employee_id, string $ym): array
     ];
 }
 
-function ame_staff_work_ledger(mysqli $db, string $ym, int $employee_id = 0, string $q = ''): array
+function ame_staff_work_ledger(mysqli $db, string $ym, int $employee_id = 0, string $q = '', string $day = ''): array
 {
-    [$ym, $from, $to] = ame_month_bounds($ym);
+    $day = trim($day);
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+        $ym = substr($day, 0, 7);
+        $from = $day;
+        $to = date('Y-m-d', strtotime($day . ' +1 day'));
+    } else {
+        $day = '';
+        [$ym, $from, $to] = ame_month_bounds($ym);
+    }
     $rows = [];
     $has_eng_name = false;
     $col = @$db->query("SHOW COLUMNS FROM sale_services LIKE 'engineer_name'");
@@ -2346,6 +2354,7 @@ function ame_staff_work_ledger(mysqli $db, string $ym, int $employee_id = 0, str
     }
 
     $by_worker = [];
+    $by_day = [];
     foreach ($rows as $r) {
         $name = trim((string)($r['worker_name'] ?? '')) !== '' ? (string)$r['worker_name'] : 'অজানা কর্মী';
         if (!isset($by_worker[$name])) {
@@ -2353,14 +2362,26 @@ function ame_staff_work_ledger(mysqli $db, string $ym, int $employee_id = 0, str
         }
         $by_worker[$name]['jobs']++;
         $by_worker[$name]['amount'] += (float)$r['amount'];
+        $when = (string)($r['created_at'] ?? '');
+        $dkey = $when !== '' ? date('Y-m-d', strtotime($when)) : '';
+        if ($dkey !== '') {
+            if (!isset($by_day[$dkey])) {
+                $by_day[$dkey] = ['date' => $dkey, 'jobs' => 0, 'amount' => 0.0];
+            }
+            $by_day[$dkey]['jobs']++;
+            $by_day[$dkey]['amount'] += (float)$r['amount'];
+        }
     }
+    krsort($by_day);
 
     return [
         'ym' => $ym,
+        'day' => $day,
         'from' => $from,
         'to' => $to,
         'rows' => $rows,
         'by_worker' => array_values($by_worker),
+        'by_day' => array_values($by_day),
         'total_amount' => array_sum(array_map(static fn($r) => (float)$r['amount'], $rows)),
         'total_jobs' => count($rows),
     ];
