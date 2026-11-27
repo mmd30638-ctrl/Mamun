@@ -262,15 +262,15 @@ if ($recent_rows === []) {
                         $is_active = ($r['status'] ?? 'active') === 'active';
                     ?>
                     <tr>
-                        <td><?php echo htmlspecialchars($r['employee_code'] ?? '-', ENT_QUOTES, 'UTF-8'); ?></td>
+                        <td><?php echo htmlspecialchars((string)($r['employee_code'] ?? '-'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
                         <td>
                             <div class="hd-emp-name-cell">
-                                <img class="hd-emp-photo" src="<?php echo htmlspecialchars($photo_url, ENT_QUOTES, 'UTF-8'); ?>" onerror="this.style.display='none'">
-                                <b><?php echo htmlspecialchars($r['name'], ENT_QUOTES, 'UTF-8'); ?></b>
+                                <img class="hd-emp-photo" src="<?php echo htmlspecialchars($photo_url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" onerror="this.style.display='none'">
+                                <b><?php echo htmlspecialchars((string)($r['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></b>
                             </div>
                         </td>
-                        <td><?php echo htmlspecialchars($r['dept_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
-                        <td><?php echo htmlspecialchars($r['designation'], ENT_QUOTES, 'UTF-8'); ?></td>
+                        <td><?php echo htmlspecialchars((string)($r['dept_name'] ?? '') !== '' ? (string)$r['dept_name'] : '-', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+                        <td><?php echo htmlspecialchars((string)($r['designation'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
                         <td><?php echo !empty($r['joining_date']) ? date('d M Y', strtotime($r['joining_date'])) : '-'; ?></td>
                         <td><span class="hd-status-badge <?php echo $is_active ? 'active' : 'inactive'; ?>"><?php echo $is_active ? 'সক্রিয়' : 'নিষ্ক্রিয়'; ?></span></td>
                         <td class="hd-action-icons">

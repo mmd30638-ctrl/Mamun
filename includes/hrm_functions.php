@@ -655,7 +655,15 @@ function ame_person_name_core(string $value): string
     $value = trim($value);
     $value = preg_replace('/^(?:[\p{L}\p{N}]{1,3}\/){1,4}/u', '', $value) ?? $value;
     $value = function_exists('mb_strtolower') ? mb_strtolower($value) : strtolower($value);
-    return preg_replace('/[^\p{L}\p{N}]+/u', '', $value) ?? '';
+    $value = preg_replace('/[^\p{L}\p{N}]+/u', '', $value) ?? '';
+    $value = preg_replace('/^(মোঃ|মো|md|মোহাম্মদ|মুহাম্মদ|মুহম্মদ)/u', '', $value) ?? $value;
+    if ($value === 'আব্দাল' || $value === 'আবদাল' || $value === 'abdal' || $value === 'abdall') {
+        return 'আখালাম';
+    }
+    if ($value === 'akhalam' || $value === 'akhalammiya') {
+        return 'আখালাম';
+    }
+    return $value;
 }
 
 function ame_person_phone_tail($phone): string
@@ -1598,23 +1606,130 @@ function ame_hrm_picker_employees($db): array
     return $out;
 }
 
-function ame_hrm_present_ids_on($db, $date): array
+function ame_hrm_canonical_employee_id($db, int $employee_id): int
+{
+    if ($employee_id <= 0) {
+        return 0;
+    }
+    $st = @$db->prepare('SELECT id, purged_at, removed_at, name, phone FROM employees WHERE id = ? LIMIT 1');
+    if (!$st) {
+        return $employee_id;
+    }
+    $st->bind_param('i', $employee_id);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$row) {
+        return 0;
+    }
+    if (ame_employee_row_is_live($row)) {
+        return (int)$row['id'];
+    }
+    $found = ame_find_employee_by_phone_or_name($db, (string)($row['phone'] ?? ''), (string)($row['name'] ?? ''));
+    return $found > 0 ? $found : (int)$row['id'];
+}
+
+function ame_hrm_job_employee_ids_on($db, $date): array
 {
     $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$date) ? (string)$date : date('Y-m-d');
-    static $live = null;
-    if (!is_array($live)) {
-        $live = [];
-        foreach (ame_hrm_list_employees($db, '', 0, '', false) as $row) {
-            $id = (int)($row['id'] ?? 0);
-            if ($id > 0) {
-                $live[$id] = true;
+    $from = $date . ' 00:00:00';
+    $to = date('Y-m-d', strtotime($date . ' +1 day')) . ' 00:00:00';
+    $ids = [];
+    $sql = "SELECT e.id AS engineer_id, e.employee_id, e.name
+            FROM sale_services ss
+            INNER JOIN sales s ON s.id = ss.sale_id
+            LEFT JOIN engineers e ON e.id = ss.engineer_id
+            WHERE s.created_at >= ? AND s.created_at < ?";
+    $stmt = @$db->prepare($sql);
+    if ($stmt) {
+        $stmt->bind_param('ss', $from, $to);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res) {
+            while ($row = $res->fetch_assoc()) {
+                $eid = (int)($row['employee_id'] ?? 0);
+                $engId = (int)($row['engineer_id'] ?? 0);
+                if ($eid <= 0 && $engId > 0 && function_exists('ensure_employee_for_engineer')) {
+                    $eid = (int)ensure_employee_for_engineer($db, $engId);
+                }
+                if ($eid <= 0 && trim((string)($row['name'] ?? '')) !== '') {
+                    $eid = ame_find_employee_by_phone_or_name($db, '', (string)$row['name']);
+                }
+                $eid = ame_hrm_canonical_employee_id($db, $eid);
+                if ($eid > 0) {
+                    $ids[$eid] = true;
+                }
+            }
+        }
+        $stmt->close();
+    }
+    $stmt2 = @$db->prepare(
+        "SELECT employee_id FROM service_commissions
+         WHERE created_at >= ? AND created_at < ? AND employee_id IS NOT NULL AND employee_id > 0"
+    );
+    if ($stmt2) {
+        $stmt2->bind_param('ss', $from, $to);
+        $stmt2->execute();
+        $res2 = $stmt2->get_result();
+        if ($res2) {
+            while ($row = $res2->fetch_assoc()) {
+                $eid = ame_hrm_canonical_employee_id($db, (int)($row['employee_id'] ?? 0));
+                if ($eid > 0) {
+                    $ids[$eid] = true;
+                }
+            }
+        }
+        $stmt2->close();
+    }
+    return array_keys($ids);
+}
+
+function ame_hrm_load_employee_row($db, int $id): ?array
+{
+    if ($id <= 0) {
+        return null;
+    }
+    $sql = "SELECT e.*, d.dept_name
+            FROM employees e
+            LEFT JOIN departments d ON e.department_id = d.id
+            WHERE e.id = ?
+            LIMIT 1";
+    $stmt = @$db->prepare($sql);
+    if (!$stmt) {
+        $stmt = @$db->prepare('SELECT * FROM employees WHERE id = ? LIMIT 1');
+    }
+    if (!$stmt) {
+        return null;
+    }
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$row) {
+        return null;
+    }
+    if (trim((string)($row['name'] ?? '')) === '') {
+        $eng = @$db->prepare('SELECT name FROM engineers WHERE employee_id = ? ORDER BY id ASC LIMIT 1');
+        if ($eng) {
+            $eng->bind_param('i', $id);
+            $eng->execute();
+            $en = $eng->get_result()->fetch_assoc();
+            $eng->close();
+            if ($en && trim((string)($en['name'] ?? '')) !== '') {
+                $row['name'] = (string)$en['name'];
             }
         }
     }
+    return $row;
+}
+
+function ame_hrm_present_ids_on($db, $date): array
+{
+    $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$date) ? (string)$date : date('Y-m-d');
     $ids = [];
     $stmt = @$db->prepare(
         "SELECT employee_id FROM attendance
-         WHERE att_date = ? AND status IN ('Present','Late','present','late')"
+         WHERE att_date = ? AND status IN ('Present','Late','present','late','Present ','ON')"
     );
     if ($stmt) {
         $stmt->bind_param('s', $date);
@@ -1622,18 +1737,22 @@ function ame_hrm_present_ids_on($db, $date): array
         $res = $stmt->get_result();
         if ($res) {
             while ($row = $res->fetch_assoc()) {
-                $id = (int)($row['employee_id'] ?? 0);
-                if ($id > 0 && isset($live[$id])) {
+                $id = ame_hrm_canonical_employee_id($db, (int)($row['employee_id'] ?? 0));
+                if ($id > 0) {
                     $ids[$id] = true;
                 }
             }
         }
         $stmt->close();
     }
+    foreach (ame_hrm_job_employee_ids_on($db, $date) as $jid) {
+        $ids[(int)$jid] = true;
+    }
     if (function_exists('ame_staff_is_duty_active') && $date === date('Y-m-d')) {
-        foreach (array_keys($live) as $id) {
-            if (ame_staff_is_duty_active($db, (int)$id)) {
-                $ids[(int)$id] = true;
+        foreach (ame_hrm_list_employees($db, '', 0, '', false) as $row) {
+            $id = (int)($row['id'] ?? 0);
+            if ($id > 0 && ame_staff_is_duty_active($db, $id)) {
+                $ids[$id] = true;
             }
         }
     }
@@ -1646,13 +1765,32 @@ function ame_hrm_dashboard_stats($db): array
         ame_unify_staff_identities($db);
     }
     $people = ame_hrm_list_employees($db, '', 0, '', false);
+    $byId = [];
+    foreach ($people as $row) {
+        $id = (int)($row['id'] ?? 0);
+        if ($id > 0) {
+            $byId[$id] = $row;
+        }
+    }
     $today = date('Y-m-d');
-    $presentIds = array_fill_keys(ame_hrm_present_ids_on($db, $today), true);
+    $presentIds = ame_hrm_present_ids_on($db, $today);
     $presentPeople = [];
+    $seen = [];
+    foreach ($presentIds as $id) {
+        $id = (int)$id;
+        if ($id <= 0 || isset($seen[$id])) {
+            continue;
+        }
+        $row = $byId[$id] ?? ame_hrm_load_employee_row($db, $id);
+        if (!$row) {
+            continue;
+        }
+        $seen[$id] = true;
+        $presentPeople[] = $row;
+    }
     $activeN = 0;
     $dept = [];
     foreach ($people as $row) {
-        $id = (int)($row['id'] ?? 0);
         $st = strtolower(trim((string)($row['status'] ?? 'active')));
         if ($st === '' || $st === 'active') {
             $activeN++;
@@ -1665,9 +1803,6 @@ function ame_hrm_dashboard_stats($db): array
             $dept[$dname] = 0;
         }
         $dept[$dname]++;
-        if (isset($presentIds[$id])) {
-            $presentPeople[] = $row;
-        }
     }
     $presentN = count($presentPeople);
     $absentN = max(0, $activeN - $presentN);
