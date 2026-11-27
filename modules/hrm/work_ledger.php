@@ -2,6 +2,9 @@
 require_once '../../includes/config.php';
 require_once '../../includes/hrm_functions.php';
 ensure_hrm_schema($db);
+if (function_exists('ame_unify_staff_identities')) {
+    ame_unify_staff_identities($db);
+}
 
 $h = static function ($v): string {
     return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
@@ -25,40 +28,24 @@ $q = trim((string)($_GET['q'] ?? ''));
 $data = ame_staff_work_ledger($db, $month, $id, $q, $day);
 
 $payMap = [];
-$paySql = @$db->query(
-    "SELECT id, name, payment_type, salary_type, salary, service_share_percent
-     FROM employees
-     WHERE removed_at IS NULL
-     ORDER BY name ASC
-     LIMIT 500"
-);
-if (!$paySql) {
-    $paySql = @$db->query(
-        "SELECT id, name, payment_type, salary_type, salary, service_share_percent
-         FROM employees
-         ORDER BY name ASC
-         LIMIT 500"
-    );
-}
-if ($paySql) {
-    while ($er = $paySql->fetch_assoc()) {
-        $eid = (int)$er['id'];
-        $mode = function_exists('ame_staff_pay_mode') ? ame_staff_pay_mode($er) : 'percentage';
-        $pct = (float)($er['service_share_percent'] ?? 50);
-        if ($pct < 0) {
-            $pct = 0;
-        }
-        if ($pct > 100) {
-            $pct = 100;
-        }
-        $payMap[$eid] = [
-            'id' => $eid,
-            'name' => (string)$er['name'],
-            'mode' => $mode,
-            'percent' => $pct,
-            'salary' => (float)($er['salary'] ?? 0),
-        ];
+$picker = function_exists('ame_hrm_picker_employees') ? ame_hrm_picker_employees($db) : [];
+foreach ($picker as $er) {
+    $eid = (int)$er['id'];
+    $mode = function_exists('ame_staff_pay_mode') ? ame_staff_pay_mode($er) : 'percentage';
+    $pct = (float)($er['service_share_percent'] ?? 50);
+    if ($pct < 0) {
+        $pct = 0;
     }
+    if ($pct > 100) {
+        $pct = 100;
+    }
+    $payMap[$eid] = [
+        'id' => $eid,
+        'name' => (string)$er['name'],
+        'mode' => $mode,
+        'percent' => $pct,
+        'salary' => (float)($er['salary'] ?? 0),
+    ];
 }
 
 $modeLabel = static function (string $mode): string {
@@ -100,12 +87,7 @@ $payForRow = static function (array $r) use ($payMap, $isPercentMode): array {
     return [$mode, (float)$info['percent'], $bill, $share, $info];
 };
 
-$workers = @$db->query(
-    "SELECT id, name, employee_code FROM employees WHERE removed_at IS NULL ORDER BY name ASC LIMIT 400"
-);
-if (!$workers) {
-    $workers = @$db->query("SELECT id, name FROM employees ORDER BY name ASC LIMIT 400");
-}
+$workers = $picker;
 
 $isDay = $day !== '';
 $dayLabel = $isDay ? date('d/m/Y', strtotime($day)) : '';
@@ -230,11 +212,11 @@ include '../../partials/header.php';
             <label>কর্মী</label>
             <select name="id">
                 <option value="0">সব কর্মী</option>
-                <?php if ($workers): while ($w = $workers->fetch_assoc()): ?>
+                <?php foreach ($workers as $w): ?>
                     <option value="<?php echo (int)$w['id']; ?>" <?php echo $id === (int)$w['id'] ? 'selected' : ''; ?>>
                         <?php echo $h($w['name'] . (!empty($w['employee_code']) ? ' · ' . $w['employee_code'] : '')); ?>
                     </option>
-                <?php endwhile; endif; ?>
+                <?php endforeach; ?>
             </select>
         </div>
         <div>

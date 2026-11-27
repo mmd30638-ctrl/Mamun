@@ -211,33 +211,19 @@ $mode_q = 'q=' . urlencode($q) . '&month=' . urlencode($month) . '&pay_date=' . 
 <?php endif; ?>
 <?php
 if ($id <= 0) {
-    $sql = "SELECT e.* FROM employees e WHERE e.status = 'active' AND e.removed_at IS NULL";
-    $types = '';
-    $params = [];
-    if ($q !== '') {
-        $sql .= " AND (e.name LIKE ? OR e.phone LIKE ? OR e.employee_code LIKE ?)";
-        $like = '%' . $q . '%';
-        $types .= 'sss';
-        array_push($params, $like, $like, $like);
-    }
-    $sql .= " ORDER BY e.name ASC LIMIT 120";
-    $stmt = $db->prepare($sql);
-    if ($stmt && $types !== '') {
-        $stmt->bind_param($types, ...$params);
-    }
-    if ($stmt) {
-        $stmt->execute();
-        $list = $stmt->get_result();
-    } else {
-        $list = false;
-    }
+    $listRows = function_exists('ame_hrm_list_employees')
+        ? ame_hrm_list_employees($db, $q, 0, '', false)
+        : [];
     $rows = [];
     $due_n = 0;
     $paid_n = 0;
     $due_taka = 0.0;
     $paid_taka = 0.0;
-    if ($list) {
-        while ($w = $list->fetch_assoc()) {
+    foreach ($listRows as $w) {
+            $st = strtolower(trim((string)($w['status'] ?? 'active')));
+            if ($st !== '' && $st !== 'active') {
+                continue;
+            }
             $wid = (int)$w['id'];
             $wmode = ame_staff_pay_mode($w);
             if ($wmode !== $mode) {
@@ -283,7 +269,6 @@ if ($id <= 0) {
                 $due_taka += $net;
             }
             $rows[] = [$w, $wid, $wmode, $base, $commission, $advance, $net, $paid, $days, $jobs];
-        }
     }
     echo '<div class="sp-card sp-kpi">';
     echo '<div><small>তারিখ</small><b style="display:block">' . htmlspecialchars(date('d/m/Y', strtotime($pay_date)), ENT_QUOTES, 'UTF-8') . '</b></div>';

@@ -151,7 +151,7 @@ if (!$ame_pos_roster_ready && !$engineer_rows) {
              LEFT JOIN employees emp ON emp.id = e.employee_id
              WHERE (e.purged_at IS NULL OR e.purged_at = '')
                AND (e.status = 'active' OR e.status IS NULL OR e.status = '')
-               AND (emp.id IS NULL OR (emp.purged_at IS NULL AND emp.removed_at IS NULL))
+               AND (emp.id IS NULL OR ((emp.purged_at IS NULL OR emp.purged_at = '') AND (emp.removed_at IS NULL OR emp.removed_at = '')))
              ORDER BY e.name ASC"
         );
     }

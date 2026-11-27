@@ -15,8 +15,7 @@ function ensure_hrm_schema($db) {
     }
     if (function_exists('ame_schema_stamp') && ame_schema_stamp('hrm_schema')) {
         try {
-            ame_link_orphan_engineers($db);
-            ame_link_staff_users($db);
+            ame_unify_staff_identities($db);
         } catch (Throwable $e) {
             error_log('HRM identity sync skipped: ' . $e->getMessage());
         }
@@ -304,22 +303,8 @@ function ensure_hrm_schema($db) {
         KEY payout_date (payout_date)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-    // শুধু ইঞ্জিনিয়ার-চিহ্নিত কর্মীদের সার্ভিস তালিকায় সিঙ্ক করা
     try {
-        $unsynced = $db->query(
-            "SELECT e.id FROM employees e
-             WHERE COALESCE(e.is_engineer, 0) = 1
-               AND (e.purged_at IS NULL)
-               AND (e.removed_at IS NULL)
-               AND NOT EXISTS (SELECT 1 FROM engineers g WHERE g.employee_id = e.id)"
-        );
-        if ($unsynced && $unsynced->num_rows > 0) {
-            while ($row = $unsynced->fetch_assoc()) {
-                sync_employee_as_engineer($db, (int)$row['id']);
-            }
-        }
-        ame_link_orphan_engineers($db);
-        ame_link_staff_users($db);
+        ame_unify_staff_identities($db);
     } catch (Throwable $e) {
         error_log('HRM identity sync skipped: ' . $e->getMessage());
     }
@@ -597,10 +582,7 @@ function sync_employee_as_engineer($db, $employee_id) {
         return;
     }
 
-    $isEng = array_key_exists('is_engineer', $emp)
-        ? (int)(!empty($emp['is_engineer']) || !empty($emp['is_service']) || !empty($emp['is_repair']))
-        : 0;
-    $eng_status = ($isEng && ($emp['status'] ?? 'active') === 'active') ? 'active' : 'inactive';
+    $eng_status = (($emp['status'] ?? 'active') === 'active') ? 'active' : 'inactive';
 
     $check = $db->prepare("SELECT id FROM engineers WHERE employee_id = ?");
     $check->bind_param("i", $employee_id);
@@ -618,9 +600,6 @@ function sync_employee_as_engineer($db, $employee_id) {
                 $update->close();
             }
         }
-        return;
-    }
-    if (!$isEng) {
         return;
     }
     $insert = $db->prepare("INSERT INTO engineers (name, phone, status, employee_id) VALUES (?, ?, ?, ?)");
@@ -671,15 +650,36 @@ function ame_employee_share_percent($db, $employee_id) {
     return ame_clamp_share_percent($row['service_share_percent']);
 }
 
+function ame_person_name_core(string $value): string
+{
+    $value = trim($value);
+    $value = preg_replace('/^(?:[\p{L}\p{N}]{1,3}\/){1,4}/u', '', $value) ?? $value;
+    $value = function_exists('mb_strtolower') ? mb_strtolower($value) : strtolower($value);
+    return preg_replace('/[^\p{L}\p{N}]+/u', '', $value) ?? '';
+}
+
+function ame_person_phone_tail($phone): string
+{
+    $digits = preg_replace('/\D+/', '', (string)$phone) ?? '';
+    if (strlen($digits) >= 10) {
+        return substr($digits, -11);
+    }
+    return '';
+}
+
+function ame_employee_row_is_live($row): bool
+{
+    if (!is_array($row)) {
+        return false;
+    }
+    return trim((string)($row['purged_at'] ?? '')) === ''
+        && trim((string)($row['removed_at'] ?? '')) === '';
+}
+
 function ame_names_conflict(string $left, string $right): bool
 {
-    $norm = static function (string $value): string {
-        $value = trim($value);
-        $value = function_exists('mb_strtolower') ? mb_strtolower($value) : strtolower($value);
-        return preg_replace('/\s+/u', '', $value) ?? '';
-    };
-    $a = $norm($left);
-    $b = $norm($right);
+    $a = ame_person_name_core($left);
+    $b = ame_person_name_core($right);
     if ($a === '' || $b === '') {
         return false;
     }
@@ -756,6 +756,20 @@ function ame_find_employee_by_phone_or_name($db, $phone, $name) {
             $stmt->close();
             if ($row) {
                 return (int)$row['id'];
+            }
+        }
+        $scan = @$db->query("SELECT id, name, purged_at, removed_at FROM employees ORDER BY id ASC LIMIT 800");
+        if (!$scan) {
+            $scan = @$db->query("SELECT id, name FROM employees ORDER BY id ASC LIMIT 800");
+        }
+        if ($scan) {
+            while ($row = $scan->fetch_assoc()) {
+                if (!ame_employee_row_is_live($row)) {
+                    continue;
+                }
+                if (!ame_names_conflict($name, (string)($row['name'] ?? ''))) {
+                    return (int)$row['id'];
+                }
             }
         }
     }
@@ -853,14 +867,22 @@ function ensure_employee_for_engineer($db, $engineer_id) {
 
     $employee_id = (int)($eng['employee_id'] ?? 0);
     if ($employee_id > 0) {
-        $chk = $db->prepare("SELECT id FROM employees WHERE id = ?");
-        $chk->bind_param("i", $employee_id);
-        $chk->execute();
-        $ok = (bool)$chk->get_result()->fetch_assoc();
-        $chk->close();
+        $chk = $db->prepare("SELECT id, purged_at, removed_at FROM employees WHERE id = ?");
+        if (!$chk) {
+            $chk = $db->prepare("SELECT id FROM employees WHERE id = ?");
+        }
+        $ok = false;
+        if ($chk) {
+            $chk->bind_param("i", $employee_id);
+            $chk->execute();
+            $empLive = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            $ok = ame_employee_row_is_live($empLive ?: null);
+        }
         if ($ok) {
             return $employee_id;
         }
+        $employee_id = 0;
     }
 
     $employee_id = ame_find_employee_by_phone_or_name($db, $eng['phone'] ?? '', $eng['name'] ?? '');
@@ -949,21 +971,19 @@ function ensure_employee_for_user($db, $user_id) {
     }
     $phone = trim((string)($user['phone'] ?? ''));
 
-    $employee_id = 0;
-    if ($phone !== '') {
-        $employee_id = ame_find_employee_by_phone_or_name($db, $phone, '');
-        if ($employee_id > 0) {
-            $liveChk = @$db->prepare("SELECT purged_at, removed_at FROM employees WHERE id = ? LIMIT 1");
-            if ($liveChk) {
-                $liveChk->bind_param('i', $employee_id);
-                $liveChk->execute();
-                $lr = $liveChk->get_result()->fetch_assoc();
-                $liveChk->close();
-                if (!$lr
-                    || trim((string) ($lr['purged_at'] ?? '')) !== ''
-                    || trim((string) ($lr['removed_at'] ?? '')) !== '') {
-                    $employee_id = 0;
-                }
+    $employee_id = ame_find_employee_by_phone_or_name($db, $phone, $display);
+    if ($employee_id <= 0 && $display !== trim((string)($user['username'] ?? ''))) {
+        $employee_id = ame_find_employee_by_phone_or_name($db, $phone, (string)($user['username'] ?? ''));
+    }
+    if ($employee_id > 0) {
+        $liveChk = @$db->prepare("SELECT purged_at, removed_at FROM employees WHERE id = ? LIMIT 1");
+        if ($liveChk) {
+            $liveChk->bind_param('i', $employee_id);
+            $liveChk->execute();
+            $lr = $liveChk->get_result()->fetch_assoc();
+            $liveChk->close();
+            if (!ame_employee_row_is_live($lr ?: null)) {
+                $employee_id = 0;
             }
         }
     }
@@ -1079,43 +1099,24 @@ function ame_sync_user_employee_identity($db, $user_id, $employee_id): void
 }
 
 function ame_link_staff_users($db) {
-    $users_table = $db->query("SHOW TABLES LIKE 'users'");
+    $users_table = @$db->query("SHOW TABLES LIKE 'users'");
     if (!$users_table || $users_table->num_rows === 0) {
         return;
     }
-    $where = '(employee_id IS NULL OR employee_id = 0)';
-    $cols = [];
-    $colRes = @$db->query('SHOW COLUMNS FROM users');
-    if ($colRes) {
-        while ($c = $colRes->fetch_assoc()) {
-            $cols[$c['Field']] = true;
-        }
-    }
+    $cols = ame_hrm_table_columns($db, 'users');
+    $where = '1=1';
     if (isset($cols['removed_at'])) {
-        $where .= ' AND (removed_at IS NULL OR removed_at = \'\')';
+        $where .= " AND (removed_at IS NULL OR removed_at = '')";
     }
     if (isset($cols['purged_at'])) {
-        $where .= ' AND (purged_at IS NULL OR purged_at = \'\')';
+        $where .= " AND (purged_at IS NULL OR purged_at = '')";
     }
-    $staff = $db->query('SELECT id FROM users WHERE ' . $where);
+    $staff = @$db->query('SELECT id FROM users WHERE ' . $where);
     if (!$staff) {
         return;
     }
     while ($row = $staff->fetch_assoc()) {
         ensure_employee_for_user($db, (int)$row['id']);
-    }
-    $linkedSql = 'SELECT id, employee_id FROM users WHERE employee_id IS NOT NULL AND employee_id > 0';
-    if (isset($cols['purged_at'])) {
-        $linkedSql .= " AND (purged_at IS NULL OR purged_at = '')";
-    }
-    if (isset($cols['removed_at'])) {
-        $linkedSql .= " AND (removed_at IS NULL OR removed_at = '')";
-    }
-    $linked = @$db->query($linkedSql);
-    if ($linked) {
-        while ($row = $linked->fetch_assoc()) {
-            ame_sync_user_employee_identity($db, (int)$row['id'], (int)$row['employee_id']);
-        }
     }
 }
 
@@ -1132,9 +1133,6 @@ function ame_link_orphan_engineers($db) {
         }
     }
     $where = '1=1';
-    if (isset($cols['employee_id'])) {
-        $where = '(employee_id IS NULL OR employee_id = 0)';
-    }
     if (isset($cols['purged_at'])) {
         $where .= " AND (purged_at IS NULL OR purged_at = '')";
     }
@@ -1211,11 +1209,8 @@ function ame_hrm_attach_login_names($db, array $rows) {
  * কর্মী তালিকা — ভাঙা JOIN/সাবকুয়েরি হলেও সক্রিয় কর্মী দেখানো।
  */
 function ame_hrm_list_employees($db, $search = '', $dept_filter = 0, $status_filter = '', $archive = false) {
-    if (function_exists('ame_link_orphan_engineers')) {
-        ame_link_orphan_engineers($db);
-    }
-    if (function_exists('ame_link_staff_users')) {
-        ame_link_staff_users($db);
+    if (function_exists('ame_unify_staff_identities')) {
+        ame_unify_staff_identities($db);
     }
 
     $search = trim((string)$search);
@@ -1348,6 +1343,346 @@ function ame_hrm_removed_count($db) {
         return 0;
     }
     return (int)($res->fetch_assoc()['c'] ?? 0);
+}
+
+function ame_staff_same_person(array $a, array $b): bool
+{
+    $pa = ame_person_phone_tail($a['phone'] ?? '');
+    $pb = ame_person_phone_tail($b['phone'] ?? '');
+    if ($pa !== '' && $pb !== '' && $pa === $pb) {
+        return true;
+    }
+    if (ame_names_conflict((string)($a['name'] ?? ''), (string)($b['name'] ?? ''))) {
+        return false;
+    }
+    return $pa === '' || $pb === '' || $pa === $pb;
+}
+
+function ame_unify_staff_identities($db): void
+{
+    static $done = false;
+    if ($done || !($db instanceof mysqli)) {
+        return;
+    }
+    $done = true;
+    try {
+        ame_link_orphan_engineers($db);
+        ame_link_staff_users($db);
+        ame_merge_duplicate_employees($db);
+        $emps = ame_hrm_list_employees_plain($db);
+        foreach ($emps as $row) {
+            if (ame_employee_row_is_live($row)) {
+                sync_employee_as_engineer($db, (int)$row['id']);
+            }
+        }
+        ame_merge_duplicate_engineers($db);
+    } catch (Throwable $e) {
+        error_log('HRM unify identities: ' . $e->getMessage());
+    }
+}
+
+function ame_hrm_list_employees_plain($db): array
+{
+    $res = @$db->query('SELECT * FROM employees ORDER BY id ASC LIMIT 800');
+    $rows = [];
+    if ($res) {
+        while ($r = $res->fetch_assoc()) {
+            $rows[] = $r;
+        }
+    }
+    return $rows;
+}
+
+function ame_merge_duplicate_employees($db): void
+{
+    $rows = ame_hrm_list_employees_plain($db);
+    $live = [];
+    foreach ($rows as $row) {
+        if (ame_employee_row_is_live($row)) {
+            $live[] = $row;
+        }
+    }
+    $n = count($live);
+    $used = [];
+    for ($i = 0; $i < $n; $i++) {
+        $idI = (int)$live[$i]['id'];
+        if (isset($used[$idI])) {
+            continue;
+        }
+        $cluster = [$live[$i]];
+        for ($j = $i + 1; $j < $n; $j++) {
+            $idJ = (int)$live[$j]['id'];
+            if (isset($used[$idJ])) {
+                continue;
+            }
+            if (ame_staff_same_person($live[$i], $live[$j])) {
+                $cluster[] = $live[$j];
+                $used[$idJ] = true;
+            }
+        }
+        if (count($cluster) < 2) {
+            continue;
+        }
+        $keep = ame_pick_canonical_employee($db, $cluster);
+        $keepId = (int)$keep['id'];
+        foreach ($cluster as $row) {
+            $dropId = (int)$row['id'];
+            if ($dropId === $keepId) {
+                continue;
+            }
+            ame_retarget_employee_id($db, $dropId, $keepId);
+            ame_soft_hide_employee($db, $dropId);
+        }
+    }
+}
+
+function ame_pick_canonical_employee($db, array $cluster): array
+{
+    $best = $cluster[0];
+    $bestScore = -1;
+    foreach ($cluster as $row) {
+        $id = (int)$row['id'];
+        $score = 0;
+        $name = trim((string)($row['name'] ?? ''));
+        $core = ame_person_name_core($name);
+        if ($core !== '' && !preg_match('/^(admin|user|test|demo)/i', $core)) {
+            $score += 40;
+        }
+        if (preg_match('/\p{Bengali}/u', $name)) {
+            $score += 25;
+        }
+        if (ame_person_phone_tail($row['phone'] ?? '') !== '') {
+            $score += 20;
+        }
+        if ((float)($row['salary'] ?? 0) > 0) {
+            $score += 15;
+        }
+        $code = strtoupper(trim((string)($row['employee_code'] ?? '')));
+        if ($code !== '' && preg_match('/^(EMP|MMP)-/i', $code)) {
+            $score += 10;
+        }
+        $u = @$db->query('SELECT id FROM users WHERE employee_id = ' . $id . ' LIMIT 1');
+        if ($u && $u->num_rows > 0) {
+            $score += 30;
+        }
+        $c = @$db->query('SELECT COUNT(*) AS c FROM service_commissions WHERE employee_id = ' . $id);
+        if ($c) {
+            $score += min(40, (int)($c->fetch_assoc()['c'] ?? 0));
+        }
+        $score -= $id * 0.001;
+        if ($score > $bestScore) {
+            $bestScore = $score;
+            $best = $row;
+        }
+    }
+    return $best;
+}
+
+function ame_retarget_employee_id($db, int $from, int $to): void
+{
+    if ($from <= 0 || $to <= 0 || $from === $to) {
+        return;
+    }
+    $tables = @$db->query('SHOW TABLES');
+    if (!$tables) {
+        return;
+    }
+    while ($t = $tables->fetch_row()) {
+        $name = (string)($t[0] ?? '');
+        if ($name === '' || strtolower($name) === 'employees') {
+            continue;
+        }
+        $cols = ame_hrm_table_columns($db, $name);
+        if (!isset($cols['employee_id'])) {
+            continue;
+        }
+        $safe = str_replace('`', '', $name);
+        @$db->query('UPDATE `' . $safe . '` SET employee_id = ' . $to . ' WHERE employee_id = ' . $from);
+    }
+}
+
+function ame_soft_hide_employee($db, int $id): void
+{
+    if ($id <= 0) {
+        return;
+    }
+    $cols = ame_hrm_table_columns($db, 'employees');
+    if (isset($cols['removed_at'])) {
+        @$db->query('UPDATE employees SET removed_at = NOW() WHERE id = ' . $id . ' AND (removed_at IS NULL OR removed_at = \'\')');
+    }
+}
+
+function ame_merge_duplicate_engineers($db): void
+{
+    $engTable = @$db->query("SHOW TABLES LIKE 'engineers'");
+    if (!$engTable || $engTable->num_rows === 0) {
+        return;
+    }
+    $cols = ame_hrm_table_columns($db, 'engineers');
+    if (!isset($cols['employee_id'])) {
+        return;
+    }
+    $where = 'employee_id IS NOT NULL AND employee_id > 0';
+    if (isset($cols['purged_at'])) {
+        $where .= " AND (purged_at IS NULL OR purged_at = '')";
+    }
+    $res = @$db->query('SELECT id, employee_id FROM engineers WHERE ' . $where . ' ORDER BY id ASC');
+    if (!$res) {
+        return;
+    }
+    $byEmp = [];
+    while ($row = $res->fetch_assoc()) {
+        $eid = (int)$row['employee_id'];
+        $byEmp[$eid][] = (int)$row['id'];
+    }
+    foreach ($byEmp as $ids) {
+        if (count($ids) < 2) {
+            continue;
+        }
+        $keep = $ids[0];
+        $bestN = -1;
+        foreach ($ids as $engId) {
+            $n = 0;
+            $c = @$db->query('SELECT COUNT(*) AS c FROM sale_services WHERE engineer_id = ' . (int)$engId);
+            if ($c) {
+                $n = (int)($c->fetch_assoc()['c'] ?? 0);
+            }
+            if ($n > $bestN) {
+                $bestN = $n;
+                $keep = $engId;
+            }
+        }
+        foreach ($ids as $engId) {
+            if ($engId === $keep) {
+                continue;
+            }
+            @$db->query('UPDATE sale_services SET engineer_id = ' . $keep . ' WHERE engineer_id = ' . $engId);
+            @$db->query('UPDATE service_commissions SET engineer_id = ' . $keep . ' WHERE engineer_id = ' . $engId);
+            if (isset($cols['purged_at'])) {
+                @$db->query("UPDATE engineers SET purged_at = NOW() WHERE id = " . $engId);
+            } else {
+                @$db->query("UPDATE engineers SET status = 'inactive' WHERE id = " . $engId);
+            }
+        }
+    }
+}
+
+function ame_hrm_picker_employees($db): array
+{
+    if (function_exists('ame_unify_staff_identities')) {
+        ame_unify_staff_identities($db);
+    }
+    $rows = ame_hrm_list_employees($db, '', 0, '', false);
+    $out = [];
+    $seen = [];
+    foreach ($rows as $row) {
+        $id = (int)($row['id'] ?? 0);
+        if ($id <= 0 || isset($seen[$id])) {
+            continue;
+        }
+        $seen[$id] = true;
+        $out[] = [
+            'id' => $id,
+            'name' => (string)($row['name'] ?? ''),
+            'employee_code' => (string)($row['employee_code'] ?? ''),
+            'phone' => (string)($row['phone'] ?? ''),
+            'payment_type' => (string)($row['payment_type'] ?? ''),
+            'salary_type' => (string)($row['salary_type'] ?? ''),
+            'salary' => (float)($row['salary'] ?? 0),
+            'service_share_percent' => (float)($row['service_share_percent'] ?? 50),
+        ];
+    }
+    usort($out, static function ($a, $b) {
+        return strcasecmp($a['name'], $b['name']);
+    });
+    return $out;
+}
+
+function ame_hrm_present_ids_on($db, $date): array
+{
+    $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$date) ? (string)$date : date('Y-m-d');
+    static $live = null;
+    if (!is_array($live)) {
+        $live = [];
+        foreach (ame_hrm_list_employees($db, '', 0, '', false) as $row) {
+            $id = (int)($row['id'] ?? 0);
+            if ($id > 0) {
+                $live[$id] = true;
+            }
+        }
+    }
+    $ids = [];
+    $stmt = @$db->prepare(
+        "SELECT employee_id FROM attendance
+         WHERE att_date = ? AND status IN ('Present','Late','present','late')"
+    );
+    if ($stmt) {
+        $stmt->bind_param('s', $date);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res) {
+            while ($row = $res->fetch_assoc()) {
+                $id = (int)($row['employee_id'] ?? 0);
+                if ($id > 0 && isset($live[$id])) {
+                    $ids[$id] = true;
+                }
+            }
+        }
+        $stmt->close();
+    }
+    if (function_exists('ame_staff_is_duty_active') && $date === date('Y-m-d')) {
+        foreach (array_keys($live) as $id) {
+            if (ame_staff_is_duty_active($db, (int)$id)) {
+                $ids[(int)$id] = true;
+            }
+        }
+    }
+    return array_keys($ids);
+}
+
+function ame_hrm_dashboard_stats($db): array
+{
+    if (function_exists('ame_unify_staff_identities')) {
+        ame_unify_staff_identities($db);
+    }
+    $people = ame_hrm_list_employees($db, '', 0, '', false);
+    $today = date('Y-m-d');
+    $presentIds = array_fill_keys(ame_hrm_present_ids_on($db, $today), true);
+    $presentPeople = [];
+    $activeN = 0;
+    $dept = [];
+    foreach ($people as $row) {
+        $id = (int)($row['id'] ?? 0);
+        $st = strtolower(trim((string)($row['status'] ?? 'active')));
+        if ($st === '' || $st === 'active') {
+            $activeN++;
+        }
+        $dname = trim((string)($row['dept_name'] ?? ''));
+        if ($dname === '') {
+            $dname = 'অনির্দিষ্ট';
+        }
+        if (!isset($dept[$dname])) {
+            $dept[$dname] = 0;
+        }
+        $dept[$dname]++;
+        if (isset($presentIds[$id])) {
+            $presentPeople[] = $row;
+        }
+    }
+    $presentN = count($presentPeople);
+    $absentN = max(0, $activeN - $presentN);
+    arsort($dept);
+    return [
+        'today' => $today,
+        'people' => $people,
+        'present_people' => $presentPeople,
+        'total' => count($people),
+        'active' => $activeN,
+        'present' => $presentN,
+        'absent' => $absentN,
+        'rate' => $activeN > 0 ? (int)round(($presentN / $activeN) * 100) : 0,
+        'dept' => $dept,
+    ];
 }
 
 /**

@@ -606,6 +606,12 @@ function ame_staff_duty_roster(mysqli $db): array
     if (is_array($rosterCache)) {
         return $rosterCache;
     }
+    if (!function_exists('ame_unify_staff_identities') && is_file(__DIR__ . '/hrm_functions.php')) {
+        require_once __DIR__ . '/hrm_functions.php';
+    }
+    if (function_exists('ame_unify_staff_identities')) {
+        ame_unify_staff_identities($db);
+    }
     ame_staff_duty_tick($db);
     ame_staff_duty_schema($db);
     $today = ame_staff_duty_today();
@@ -635,10 +641,10 @@ function ame_staff_duty_roster(mysqli $db): array
     }
     $where = [];
     if ($hasRemoved) {
-        $where[] = 'e.removed_at IS NULL';
+        $where[] = "(e.removed_at IS NULL OR e.removed_at = '')";
     }
     if ($hasPurged) {
-        $where[] = 'e.purged_at IS NULL';
+        $where[] = "(e.purged_at IS NULL OR e.purged_at = '')";
     }
     $sql = 'SELECT ' . $select . ' FROM employees e' . $join;
     if ($where) {
