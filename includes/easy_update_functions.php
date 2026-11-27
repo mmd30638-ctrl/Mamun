@@ -728,6 +728,9 @@ function ame_easy_update_allowed_fetch_host(string $host): bool
     if (str_ends_with($host, '.filebin.net')) {
         return true;
     }
+    if ($host === 'raw.githubusercontent.com' || $host === 'github.com' || $host === 'objects.githubusercontent.com') {
+        return true;
+    }
     $self = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
     return $self !== '' && $host === $self;
 }

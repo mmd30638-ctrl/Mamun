@@ -154,6 +154,11 @@ include '../../partials/header.php';
     <div class="eerr"><?php echo htmlspecialchars((string)$_GET['error'], ENT_QUOTES, 'UTF-8'); ?></div>
     <?php endif; ?>
 
+    <div class="eplate">
+        <b class="etitle">📥 সর্বশেষ ভার্সন</b>
+        সেটিংস থেকে প্যাকেজ নামান ও মূল ফাইলে লাগান — ফাইলবিন লিংক লাগে না।
+        <a class="ebtn sec" href="app_update.php">সফটওয়্যার আপডেট খুলুন</a>
+    </div>
     <div class="ewarn">
         Hostinger ফোনে <b>৯ MB ZIP একবারে পোস্ট</b> করলে পেজ মরে যায় (ERR_HTTP2_PING_FAILED)।
         নিচে <b>লিংক থেকে সার্ভার নামান</b> চাপুন, অথবা ছোট PATCH ZIP খণ্ডে আপলোড হবে — পেজ বদলাবে না।

@@ -6,16 +6,19 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/pack_zip.php';
-
-/** GitHub-এ থাকা প্যাচ — সার্ভারে জিপ না থাকলে /get/ এখানে পাঠায় */
-const AME_PATCH_GITHUB_RAW_BASE = 'https://raw.githubusercontent.com/mmd30638-ctrl/Mamun/cursor/global-responsive-architecture-ab1e/downloads/';
+if (is_file(__DIR__ . '/includes/update_channel.php')) {
+    require_once __DIR__ . '/includes/update_channel.php';
+}
 
 function ame_patch_github_raw_url(string $file): string
 {
+    if (function_exists('ame_update_github_raw_url')) {
+        return ame_update_github_raw_url($file);
+    }
     if (preg_match('/^Aponshop_\d+\.\d+\.\d+_(PATCH|FULL_STACK|LIVE)\.zip$/i', $file) !== 1) {
         return '';
     }
-    return AME_PATCH_GITHUB_RAW_BASE . rawurlencode($file);
+    return 'https://raw.githubusercontent.com/mmd30638-ctrl/Mamun/cursor/sales-draft-rbac-5901/downloads/' . rawurlencode($file);
 }
 
 while (ob_get_level() > 0) {
@@ -71,6 +74,21 @@ if ($path === null && $file === 'Aponshop_POS_STACK_UPDATE.zip') {
         if ($glob !== [] && is_file($glob[0])) {
             $path = $glob[0];
             break;
+        }
+    }
+}
+
+if ($path === null && ($file === 'Aponshop_POS_STACK_UPDATE.zip' || $file === 'Aponshop.zip') && function_exists('ame_update_latest_package')) {
+    $latest = ame_update_latest_package();
+    $latestFile = is_array($latest) ? basename((string) ($latest['file'] ?? '')) : '';
+    if ($latestFile !== '') {
+        $file = $latestFile;
+        foreach ($dirs as $dir) {
+            $candidate = $dir . '/' . $file;
+            if (is_file($candidate) && filesize($candidate) > 100) {
+                $path = $candidate;
+                break;
+            }
         }
     }
 }

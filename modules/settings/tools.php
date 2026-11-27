@@ -125,9 +125,9 @@ $ame_upload_leftovers = function_exists('ame_uploads_legacy_code_scan') ? ame_up
             <a href="islamic_audio.php" class="eng-btn">🎧 অডিও ম্যানেজ করুন</a>
         </div>
         <div class="eng-mod green">
-            <h4>📥 আপডেট ZIP ডাউনলোড</h4>
-            <p>সর্বশেষ ZIP প্যাকেজ নামিয়ে সহজ আপডেটে দিন।</p>
-            <a href="app_update.php" class="eng-btn">📥 ZIP ডাউনলোড</a>
+            <h4>📥 সফটওয়্যার আপডেট</h4>
+            <p>সর্বশেষ ভার্সন নামান এবং মূল প্রজেক্ট ফাইলে লাগান। ডাটাবেজ রিস্টোর হয় না।</p>
+            <a href="app_update.php" class="eng-btn">📥 সর্বশেষ ভার্সন</a>
         </div>
         <div class="eng-mod red">
             <h4>♻️ ব্যাকআপ থেকে রিস্টোর</h4>

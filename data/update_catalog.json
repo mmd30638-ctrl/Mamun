@@ -1,0 +1,18 @@
+{
+  "channel": "stable",
+  "latest": "10.98.1220",
+  "notes_bn": "সেটিংস থেকে সর্বশেষ ভার্সন নামান ও মূল ফাইলে লাগান। ডাটাবেজ রিস্টোর হয় না।",
+  "notes_en": "Download the latest package from Settings and apply it to the live files. The database is not restored.",
+  "packages": [
+    {
+      "version": "10.98.1220",
+      "file": "Aponshop_10.98.1220_PATCH.zip",
+      "github": "https://raw.githubusercontent.com/mmd30638-ctrl/Mamun/cursor/sales-draft-rbac-5901/downloads/Aponshop_10.98.1220_PATCH.zip"
+    },
+    {
+      "version": "10.98.1219",
+      "file": "Aponshop_10.98.1219_PATCH.zip",
+      "github": "https://raw.githubusercontent.com/mmd30638-ctrl/Mamun/cursor/sales-draft-rbac-5901/downloads/Aponshop_10.98.1219_PATCH.zip"
+    }
+  ]
+}
