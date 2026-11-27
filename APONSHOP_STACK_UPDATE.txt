@@ -1,3 +1,4 @@
-APONSHOP_STACK_UPDATE 10.98.951
-AME_ASSET_VERSION=10.98.951
-PARTY AMOUNT DRIFT — লেনদেন পর সিল স্ন্যাপশট অটো-সিঙ্ক; ভুল PHP অ্যালার্ট বন্ধ
+APONSHOP_STACK_UPDATE 10.98.1222
+AME_ASSET_VERSION=10.98.1222
+AME_APP_VERSION=10.98.1222
+Easy Update: ছোট PATCH-এ পুরো DB ডাম্প বাদ; apply fatal JSON; সম্পূর্ণ প্রজেক্ট প্যাকেজ

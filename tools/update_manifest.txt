@@ -1,3 +1,20 @@
+# 10.98.1222 — Easy Update apply (no full DB dump on PATCH) + complete project package
+includes/update_backup_functions.php
+includes/error_monitor.php
+includes/product_package.php
+includes/pack_zip.php
+includes/config.php
+modules/settings/process_easy_update_put.php
+modules/settings/easy_update.php
+modules/settings/project_package.php
+modules/settings/process_project_package.php
+modules/settings/tools.php
+partials/sidebar-menu.php
+assets/css/software-update.css
+hot_apply.php
+VERSION.txt
+APONSHOP_STACK_UPDATE.txt
+COMPLETE_PROJECT_1222_BN.txt
 # 10.98.1000 — মেমো সাদা স্ক্রিন + Chrome লেআউট (standalone বুট বাদ)
 includes/responsive_boot.php
 assets/js/premium-saas.710.js

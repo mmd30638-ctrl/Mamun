@@ -42,6 +42,19 @@ $action = (string)($_POST['action'] ?? '');
 $root = dirname(__DIR__, 2);
 $dbConn = (isset($db) && $db instanceof mysqli) ? $db : null;
 
+set_exception_handler(static function (Throwable $e): void {
+    if (!headers_sent()) {
+        http_response_code(200);
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Cache-Control: no-store');
+    }
+    echo json_encode([
+        'ok' => false,
+        'message' => 'আপডেট ব্যর্থ: ' . $e->getMessage(),
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit();
+});
+
 $applySaved = static function (string $zipPath) use ($root, $dbConn): array {
     if (function_exists('ame_easy_update_require_lab_first')) {
         $gate = ame_easy_update_require_lab_first($zipPath, $_POST);
@@ -53,7 +66,12 @@ $applySaved = static function (string $zipPath) use ($root, $dbConn): array {
     if (session_status() === PHP_SESSION_ACTIVE) {
         session_write_close();
     }
-    $result = ame_easy_update_apply_zip($zipPath, $root, $dbConn);
+    try {
+        $result = ame_easy_update_apply_zip($zipPath, $root, $dbConn);
+    } catch (Throwable $e) {
+        @unlink($zipPath);
+        return ['ok' => false, 'message' => 'আপডেট ব্যর্থ: ' . $e->getMessage()];
+    }
     @unlink($zipPath);
     if (!$result['ok']) {
         return $result;

@@ -299,7 +299,8 @@ include '../../partials/header.php';
                     throw new Error('সার্ভার JSON দেয়নি। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।');
                 }
                 if (!res.ok || !json.ok) {
-                    throw new Error(json.message || 'আপডেট ব্যর্থ।');
+                    var extra = json.error_id ? (' [' + json.error_id + ']') : '';
+                    throw new Error((json.message || 'আপডেট ব্যর্থ।') + extra);
                 }
                 return json;
             });

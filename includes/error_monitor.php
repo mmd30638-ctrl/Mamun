@@ -112,11 +112,15 @@ function ame_error_clear_output(): void
     }
 }
 
-function ame_error_render(string $id, int $status = 500): void
+function ame_error_render(string $id, int $status = 500, string $detail = ''): void
 {
     if (!headers_sent()) {
         http_response_code($status);
         header('Cache-Control: no-store');
+    }
+    $message = 'অনুরোধটি সম্পন্ন হয়নি। আবার চেষ্টা করুন।';
+    if ($detail !== '' && function_exists('ame_update_request_is_control_plane') && ame_update_request_is_control_plane()) {
+        $message = $detail;
     }
     if (ame_error_is_api_request()) {
         if (!headers_sent()) {
@@ -125,7 +129,7 @@ function ame_error_render(string $id, int $status = 500): void
         echo json_encode([
             'ok' => false,
             'error' => 'request_failed',
-            'message' => 'অনুরোধটি সম্পন্ন হয়নি। আবার চেষ্টা করুন।',
+            'message' => $message,
             'error_id' => $id,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         return;
@@ -306,7 +310,7 @@ if (!function_exists('handleFatalError')) {
                 (int)($error['line'] ?? 0)
             );
             ame_error_clear_output();
-            ame_error_render($id, 500);
+            ame_error_render($id, 500, (string) ($error['message'] ?? ''));
         }
     }
     register_shutdown_function('handleFatalError');
@@ -320,7 +324,7 @@ set_exception_handler(static function (Throwable $error): void {
         $error->getLine()
     );
     ame_error_clear_output();
-    ame_error_render($id, 500);
+    ame_error_render($id, 500, $error->getMessage());
 });
 
 function ame_update_request_is_control_plane(): bool

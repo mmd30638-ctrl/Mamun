@@ -101,8 +101,25 @@ function ame_update_backup_snapshot(?mysqli $db, string $source, string $targetR
     ame_update_backup_collect_deletions($source, $targetRoot, $zip, $manifest);
     $zip->close();
 
+    $sourceBytes = 0;
+    try {
+        $walk = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS)
+        );
+        foreach ($walk as $fileinfo) {
+            if ($fileinfo->isFile()) {
+                $sourceBytes += (int) $fileinfo->getSize();
+            }
+        }
+    } catch (Throwable $e) {
+        $sourceBytes = 0;
+    }
+    $isPatch = !is_file(rtrim($source, '/') . '/install.php');
+    $skipDb = $isPatch || ($sourceBytes > 0 && $sourceBytes < 1500000);
+
+    // ছোট PATCH-এ পুরো ডাটাবেজ ডাম্প Hostinger-এ মেমরি/টাইমআউটে মারে।
     // ২) সম্পূর্ণ ডাটাবেজ ডাম্প (একই পরীক্ষিত ফাংশন যা backup.php/restore.php ব্যবহার করে)
-    if ($db instanceof mysqli) {
+    if ($db instanceof mysqli && !$skipDb) {
         if (!function_exists('ame_stream_sql_dump')) {
             ame_easy_update_rrmdir($snapDir);
             return ['ok' => false, 'message' => 'ডাটাবেজ ব্যাকআপ ফাংশন লোড হয়নি।'];
@@ -152,9 +169,12 @@ function ame_update_backup_snapshot(?mysqli $db, string $source, string $targetR
                 @fclose($fp);
             }
             error_log('update backup db dump failed: ' . $e->getMessage());
-            ame_easy_update_rrmdir($snapDir);
-            return ['ok' => false, 'message' => 'ডাটাবেজ ব্যাকআপ সম্পূর্ণ হয়নি: ' . $e->getMessage()];
+            $manifest['db_file'] = null;
+            $manifest['db_error'] = $e->getMessage();
         }
+    } elseif ($skipDb) {
+        $manifest['db_file'] = null;
+        $manifest['db_skipped'] = 'patch';
     }
     $manifest['files_zip'] = 'files.zip';
 
