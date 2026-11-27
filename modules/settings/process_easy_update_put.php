@@ -43,6 +43,13 @@ $root = dirname(__DIR__, 2);
 $dbConn = (isset($db) && $db instanceof mysqli) ? $db : null;
 
 $applySaved = static function (string $zipPath) use ($root, $dbConn): array {
+    if (function_exists('ame_easy_update_require_lab_first')) {
+        $gate = ame_easy_update_require_lab_first($zipPath, $_POST);
+        if (empty($gate['ok'])) {
+            @unlink($zipPath);
+            return ['ok' => false, 'message' => (string)($gate['message'] ?? 'আগে সাবডোমেইনে টেস্ট করুন।')];
+        }
+    }
     if (session_status() === PHP_SESSION_ACTIVE) {
         session_write_close();
     }
@@ -55,6 +62,9 @@ $applySaved = static function (string $zipPath) use ($root, $dbConn): array {
     $msg = $result['message'];
     if ($new_ver) {
         $msg .= ' নতুন ভার্সন: v' . $new_ver;
+    }
+    if (function_exists('ame_lab_write_update_stamp')) {
+        ame_lab_write_update_stamp($new_ver);
     }
     try {
         log_activity('Easy Update Applied', 'Settings', $msg);

@@ -47,6 +47,13 @@ if (!move_uploaded_file($_FILES['update_zip']['tmp_name'], $save_path)) {
 }
 
 $root = dirname(__DIR__, 2);
+if (function_exists('ame_easy_update_require_lab_first')) {
+    $gate = ame_easy_update_require_lab_first($save_path, $_POST);
+    if (empty($gate['ok'])) {
+        @unlink($save_path);
+        eup_fail((string)($gate['message'] ?? 'আগে সাবডোমেইনে টেস্ট করুন।'));
+    }
+}
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
@@ -62,6 +69,9 @@ $new_ver = ame_easy_update_read_version_from_root($root);
 $msg = $result['message'];
 if ($new_ver) {
     $msg .= ' নতুন ভার্সন: v' . $new_ver;
+}
+if (function_exists('ame_lab_write_update_stamp')) {
+    ame_lab_write_update_stamp($new_ver);
 }
 
 try {

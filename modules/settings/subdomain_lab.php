@@ -37,7 +37,7 @@ include '../../partials/header.php';
 </style>
 <div class="slab">
     <h1>সাবডোমেইন টেস্ট ল্যাব</h1>
-    <p class="lead">Hostinger-এ সাবডোমেইন খুলে এই সফটওয়্যার টেস্ট করুন। লাইভ দোকানের লগইন কুকি আলাদা থাকবে।</p>
+    <p class="lead">প্রতিটি আপডেট আগে সাবডোমেইন প্রজেক্টে চালাবেন। সব ঠিক থাকলে তারপর লাইভ (মেইন) প্রজেক্টে দেবেন। লাইভ সহজ আপডেট সাবডোমেইনের ভার্সন না মিললে আটকে দেয়।</p>
 
     <?php if (!empty($_SESSION['error'])): ?>
         <p class="slab-card" style="border-color:#EF9A9A;color:#B71C1C;"><?php echo htmlspecialchars((string)$_SESSION['error'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['error']); ?></p>
@@ -82,17 +82,18 @@ include '../../partials/header.php';
     </div>
 
     <div class="slab-card">
-        <h2>Hostinger-এ সাবডোমেইন</h2>
+        <h2>দুই প্রজেক্ট — আপডেটের নিয়ম</h2>
         <ol>
-            <li>cPanel → <b>Domains / Subdomains</b> → Create: <code style="display:inline;">test</code> (হোস্ট হবে test.mavo12.online)।</li>
-            <li>Document Root লাইভের মতোই রাখুন: <code style="display:inline;">public_html</code> — আলাদা কপি লাগে না।</li>
-            <li>SSL: AutoSSL বা HTTPS চালু করুন। লাল প্যাডলক থাকলে লগইন কুকি বসবে না।</li>
-            <li>DNS প্রপাগেট হলে <b>টেস্ট ফাইল</b> লিংক খুলুন। «ল্যাব মোড» সবুজ হতে হবে।</li>
-            <li>লাইভ অ্যাডমিন থেকে লগআউট করে সাবডোমেইনে ক্যাশিয়ার দিয়ে লগইন করুন।</li>
-            <li>বিক্রয় পেজে ড্রাফট সেভ করুন — স্টক কমবে না।</li>
-            <li>কাজ শেষে সাবডোমেইন বন্ধ করতে চাইলে cPanel থেকে Remove করুন; কোড ফাইল মুছতে হবে না।</li>
+            <li>সাবডোমেইন প্রজেক্ট <b>আলাদা ফোল্ডার</b> (লাইভ <code style="display:inline;">public_html</code> নয়)। উদাহরণ: <code style="display:inline;">public_html_lab</code> বা Hostinger subdomain document root।</li>
+            <li>সেই ফোল্ডারে লাইভ কোডের কপি + নিজের <code style="display:inline;">.env</code> বা <code style="display:inline;">.env.staging</code>।</li>
+            <li>নতুন ZIP এলে <b>আগে সাবডোমেইনে</b> সহজ আপডেট চালান।</li>
+            <li><a href="/subdomain_test.php">টেস্ট ফাইল</a> ও দোকানের কাজ যাচাই করুন।</li>
+            <li>ঠিক থাকলে লাইভ সহজ আপডেটে <b>একই ZIP</b> দিন এবং টিক দিন। সাবডোমেইনের ভার্সন না মিললে লাইভ আটকে যাবে।</li>
         </ol>
-        <p class="warn" style="margin-top:10px;">একই ডকুমেন্ট রুট মানে একই ডাটাবেজ। টেস্টে চূড়ান্ত বিক্রয় করলে লাইভ হিসাব পোস্ট হবে। ড্রাফট মোড নিরাপদ। আলাদা ডাটাবেজ চাইলে আলাদা ফোল্ডার + <code style="display:inline;">.env.staging</code> লাগে।</p>
+        <p class="warn" style="margin-top:10px;">লাইভের একই public_html-এ সাবডোমেইন বাঁধবেন না — তখন টেস্ট মানেই লাইভ ফাইল বদলে যাওয়া।</p>
+        <div class="row">
+            <a class="btn" href="/modules/settings/easy_update.php">সহজ আপডেট</a>
+        </div>
     </div>
 </div>
 <?php include '../../partials/footer.php'; ?>

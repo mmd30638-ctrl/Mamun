@@ -17,7 +17,15 @@ $role = (string)($_SESSION['role'] ?? '');
 $roleKey = function_exists('ame_role_key') ? ame_role_key($role) : strtolower($role);
 $isAdmin = function_exists('ame_role_is_full_access') && ame_role_is_full_access($role);
 
+$wantJson = strtolower((string)($_GET['format'] ?? '')) === 'json';
 if (!$loggedIn && !$tokenOk) {
+    if ($wantJson) {
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Cache-Control: no-store');
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'message' => 'টোকেন বা লগইন লাগবে।'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     header('Location: /login.php?next=' . rawurlencode('/subdomain_test.php'));
     exit;
 }
@@ -56,6 +64,11 @@ $checks = [
 ];
 
 header('Cache-Control: no-store, no-cache, must-revalidate, private');
+if ($wantJson && function_exists('ame_subdomain_lab_status_payload')) {
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(ame_subdomain_lab_status_payload(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
 $e = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
@@ -105,6 +118,19 @@ $e = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         <div class="row"><span>ভার্সন</span><b><?php echo $e((string)$version); ?></b></div>
         <div class="row"><span>সেশন কুকি</span><b><?php echo $e($sessionName); ?></b></div>
         <div class="row"><span>PHP</span><b><?php echo $e(PHP_VERSION); ?></b></div>
+        <div class="row"><span>ডকুমেন্ট রুট</span><b><?php echo $e((string)($_SERVER['DOCUMENT_ROOT'] ?? '—')); ?></b></div>
+    </div>
+
+    <div class="card">
+        <strong>আপডেটের নিয়ম</strong>
+        <ol>
+            <li>নতুন ZIP <b>আগে এই সাবডোমেইন প্রজেক্টে</b> সহজ আপডেট দিয়ে বসান।</li>
+            <li>এই পেজে ভার্সন বদলেছে কি না দেখুন, তারপর ফিচার টেস্ট করুন।</li>
+            <li>সব ঠিক থাকলে <b>লাইভ সহজ আপডেটে</b> একই ZIP দিন।</li>
+        </ol>
+        <?php if ($isAdmin): ?>
+        <div class="btns"><a class="btn" href="/modules/settings/easy_update.php">এখানে সহজ আপডেট</a></div>
+        <?php endif; ?>
     </div>
 
     <div class="card">

@@ -9,6 +9,8 @@ function ame_easy_update_protected_paths(): array
         'env.example.txt',
         'includes/db.php',
         'SPEED.txt',
+        'storage/subdomain_lab.json',
+        'storage/lab_update_stamp.json',
     ];
 }
 
@@ -55,6 +57,36 @@ function ame_easy_update_is_protected(string $rel, string $targetRoot = ''): boo
 function ame_easy_update_zip_available(): bool
 {
     return class_exists('ZipArchive');
+}
+
+function ame_easy_update_peek_zip_version(string $zipPath): ?string
+{
+    if (!class_exists('ZipArchive') || !is_file($zipPath)) {
+        return null;
+    }
+    $zip = new ZipArchive();
+    if ($zip->open($zipPath) !== true) {
+        return null;
+    }
+    $verText = null;
+    $cfgText = null;
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        $name = str_replace('\\', '/', (string)$zip->getNameIndex($i));
+        if (preg_match('#(?:^|/)(?:public_html/)?VERSION\\.txt$#i', $name)) {
+            $verText = (string)$zip->getFromIndex($i);
+        } elseif (preg_match('#(?:^|/)(?:public_html/)?includes/config\\.php$#i', $name)) {
+            $cfgText = (string)$zip->getFromIndex($i);
+        }
+    }
+    $zip->close();
+    $fromFile = trim((string)$verText);
+    if ($fromFile !== '' && preg_match('/^\d+(?:\\.\\d+)+$/', $fromFile)) {
+        return $fromFile;
+    }
+    if (is_string($cfgText) && preg_match("/define\\s*\\(\\s*'AME_APP_VERSION'\\s*,\\s*'([^']+)'\\s*\\)/", $cfgText, $m)) {
+        return $m[1];
+    }
+    return null;
 }
 
 function ame_easy_update_zip_entries_safe(ZipArchive $zip): bool
