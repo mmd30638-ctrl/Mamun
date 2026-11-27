@@ -689,7 +689,7 @@ function ame_names_conflict(string $left, string $right): bool
     $a = ame_person_name_core($left);
     $b = ame_person_name_core($right);
     if ($a === '' || $b === '') {
-        return false;
+        return true;
     }
     if ($a === $b || str_contains($a, $b) || str_contains($b, $a)) {
         return false;
@@ -1355,15 +1355,60 @@ function ame_hrm_removed_count($db) {
 
 function ame_staff_same_person(array $a, array $b): bool
 {
+    $na = ame_person_name_core((string)($a['name'] ?? ''));
+    $nb = ame_person_name_core((string)($b['name'] ?? ''));
     $pa = ame_person_phone_tail($a['phone'] ?? '');
     $pb = ame_person_phone_tail($b['phone'] ?? '');
     if ($pa !== '' && $pb !== '' && $pa === $pb) {
-        return true;
+        if ($na === '' || $nb === '' || !ame_names_conflict((string)($a['name'] ?? ''), (string)($b['name'] ?? ''))) {
+            return true;
+        }
+        return false;
+    }
+    if ($na === '' || $nb === '') {
+        return false;
     }
     if (ame_names_conflict((string)($a['name'] ?? ''), (string)($b['name'] ?? ''))) {
         return false;
     }
     return $pa === '' || $pb === '' || $pa === $pb;
+}
+
+function ame_hrm_restore_todays_staff($db): void
+{
+    if (!($db instanceof mysqli)) {
+        return;
+    }
+    $today = date('Y-m-d');
+    $safe = $db->real_escape_string($today);
+    $empCols = function_exists('ame_hrm_table_columns') ? ame_hrm_table_columns($db, 'employees') : [];
+    if (isset($empCols['removed_at'])) {
+        @$db->query(
+            "UPDATE employees e
+             INNER JOIN attendance a ON a.employee_id = e.id AND a.att_date = '{$safe}'
+             SET e.removed_at = NULL
+             WHERE e.removed_at IS NOT NULL AND e.removed_at <> ''"
+        );
+    }
+    $engCols = function_exists('ame_hrm_table_columns') ? ame_hrm_table_columns($db, 'engineers') : [];
+    if (isset($engCols['purged_at'])) {
+        @$db->query(
+            "UPDATE engineers g
+             INNER JOIN sale_services ss ON ss.engineer_id = g.id
+             INNER JOIN sales s ON s.id = ss.sale_id
+             SET g.purged_at = NULL, g.status = 'active'
+             WHERE (g.purged_at IS NOT NULL AND g.purged_at <> '')
+               AND s.created_at >= '{$safe} 00:00:00'
+               AND s.created_at < DATE_ADD('{$safe}', INTERVAL 1 DAY)"
+        );
+        @$db->query(
+            "UPDATE engineers g
+             INNER JOIN attendance a ON a.employee_id = g.employee_id AND a.att_date = '{$safe}'
+             SET g.purged_at = NULL, g.status = 'active'
+             WHERE g.employee_id IS NOT NULL AND g.employee_id > 0
+               AND g.purged_at IS NOT NULL AND g.purged_at <> ''"
+        );
+    }
 }
 
 function ame_unify_staff_identities($db): void
@@ -1374,16 +1419,15 @@ function ame_unify_staff_identities($db): void
     }
     $done = true;
     try {
+        ame_hrm_restore_todays_staff($db);
         ame_link_orphan_engineers($db);
         ame_link_staff_users($db);
-        ame_merge_duplicate_employees($db);
         $emps = ame_hrm_list_employees_plain($db);
         foreach ($emps as $row) {
             if (ame_employee_row_is_live($row)) {
                 sync_employee_as_engineer($db, (int)$row['id']);
             }
         }
-        ame_merge_duplicate_engineers($db);
     } catch (Throwable $e) {
         error_log('HRM unify identities: ' . $e->getMessage());
     }
@@ -1512,6 +1556,9 @@ function ame_retarget_employee_id($db, int $from, int $to): void
 function ame_soft_hide_employee($db, int $id): void
 {
     if ($id <= 0) {
+        return;
+    }
+    if (function_exists('ame_staff_on_duty_ids') && in_array($id, ame_staff_on_duty_ids($db), true)) {
         return;
     }
     $cols = ame_hrm_table_columns($db, 'employees');
@@ -1906,6 +1953,9 @@ function ame_hrm_find_akhalam_rows($db): array
 
 function ame_hrm_dashboard_stats($db): array
 {
+    if (function_exists('ame_hrm_restore_todays_staff')) {
+        ame_hrm_restore_todays_staff($db);
+    }
     if (function_exists('ame_unify_staff_identities')) {
         ame_unify_staff_identities($db);
     }
