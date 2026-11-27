@@ -4,7 +4,8 @@ function ame_sale_prepare_items(
     $db,
     $cart,
     $is_english,
-    $require_stock = true
+    $require_stock = true,
+    $customer_id = 0
 ) {
     if (function_exists('ame_sale_stock_required') && !ame_sale_stock_required()) {
         $require_stock = false;
@@ -25,6 +26,17 @@ function ame_sale_prepare_items(
 
     $combined = [];
     $custom_items = [];
+    $force_mode = 'retail';
+    $cid = (int)$customer_id;
+    if ($cid <= 0) {
+        $cid = (int)($GLOBALS['ame_sale_customer_id'] ?? 0);
+    }
+    if ($cid > 0 && is_file(__DIR__ . '/../customer_wholesale_col.php')) {
+        require_once __DIR__ . '/../customer_wholesale_col.php';
+        if (function_exists('ame_customer_forced_price_mode')) {
+            $force_mode = ame_customer_forced_price_mode($db, $cid);
+        }
+    }
 
     foreach ($cart as $row) {
         $quantity = (float)($row['qty'] ?? 0);
@@ -194,7 +206,9 @@ function ame_sale_prepare_items(
             $requested['requested_price']
         );
 
-        if ($requested_price < 0) {
+        if ($force_mode !== 'retail' && function_exists('ame_product_unit_price_for_mode')) {
+            $requested_price = ame_product_unit_price_for_mode($product, $force_mode);
+        } elseif ($requested_price < 0) {
             $requested_price =
                 (float)$product['sale_price'];
         }

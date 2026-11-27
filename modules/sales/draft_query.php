@@ -246,9 +246,10 @@ try {
                 ss.engineer_id,
                 ss.service_type,
                 ss.amount,
-                COALESCE(NULLIF(TRIM(e.name), ""), NULLIF(TRIM(ss.engineer_name), ""), "") AS engineer_name
+                COALESCE(NULLIF(TRIM(emp.name), ""), NULLIF(TRIM(e.name), ""), NULLIF(TRIM(ss.engineer_name), ""), "") AS engineer_name
              FROM sale_services ss
              LEFT JOIN engineers e ON e.id = ss.engineer_id
+             LEFT JOIN employees emp ON emp.id = e.employee_id
              WHERE ss.sale_id = ?
              ORDER BY ss.id ASC'
         );

@@ -168,7 +168,7 @@ try {
                 ELSE 2
             END,
             p.name ASC
-         LIMIT 40";
+         LIMIT 500";
     if ($want_exchange && !empty($flagCache['old'])) {
         $sql = str_replace(
             'ORDER BY',

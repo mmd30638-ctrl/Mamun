@@ -494,6 +494,15 @@
             if (wholesaleRadio) {
                 wholesaleRadio.checked = true;
             }
+            if (typeof window.ameGetCart === 'function' && typeof window.ameSetCart === 'function') {
+                var cart = window.ameGetCart();
+                cart.forEach(function (item) {
+                    if (item && !item.is_custom) {
+                        item.price_locked = false;
+                    }
+                });
+                window.ameSetCart(cart);
+            }
         }
         if (typeof window.renderCart === 'function') {
             window.renderCart();

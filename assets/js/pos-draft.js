@@ -758,9 +758,6 @@
     }
 
     function paintDraftPage() {
-        if (!listBox) {
-            return;
-        }
         listBox.replaceChildren();
         paintDraftPager();
 
@@ -868,9 +865,6 @@
         draftCache = [];
         draftPage = 0;
         paintDraftPager();
-        if (!listBox) {
-            return;
-        }
         listBox.replaceChildren();
         listBox.appendChild(tableMessageRow(words.loading));
 
@@ -884,9 +878,6 @@
             draftCache = [];
             draftPage = 0;
             paintDraftPager();
-            if (!listBox) {
-                return;
-            }
             listBox.replaceChildren();
             listBox.appendChild(
                 tableMessageRow(error.message || words.failed)
@@ -1028,6 +1019,9 @@
         var loadedCart = (draft.items || []).map(function (item) {
             const savedPrice = number(item.saved_price);
             const isCustom = !!item.is_custom;
+            const salePrice = isCustom ? savedPrice : (number(item.sale_price) || savedPrice);
+            const wholesalePrice = isCustom ? savedPrice : number(item.wholesale_price);
+            const dealerPrice = isCustom ? savedPrice : number(item.dealer_price);
 
             return {
                 id: isCustom ? null : Number(item.id),
@@ -1037,17 +1031,11 @@
                 stock: isCustom ? null : number(item.stock),
                 current_price: savedPrice,
                 is_custom: isCustom,
-                price_locked: true,
+                price_locked: isCustom,
                 unit: item.unit || '',
-
-                /*
-                 * Draft-এর সম্মত মূল্য UI-তে স্থির থাকবে।
-                 * Complete করার সময় Server বর্তমান অনুমোদিত
-                 * মূল্যের সঙ্গে পুনরায় যাচাই করবে।
-                 */
-                sale_price: savedPrice,
-                wholesale_price: savedPrice,
-                dealer_price: savedPrice
+                sale_price: salePrice,
+                wholesale_price: wholesalePrice > 0 ? wholesalePrice : salePrice,
+                dealer_price: dealerPrice > 0 ? dealerPrice : salePrice
             };
         });
 
@@ -1124,7 +1112,12 @@
     window.ameSaveCurrentDraft = saveDraft;
 
     async function cancelDraft(draftId) {
-        if (!confirm(words.confirmCancel)) {
+        if (window.ameConfirm) {
+            var okCancel = await window.ameConfirm(words.confirmCancel);
+            if (!okCancel) {
+                return;
+            }
+        } else if (!confirm(words.confirmCancel)) {
             return;
         }
 
@@ -1165,16 +1158,14 @@
         saveDraft
     );
 
-    if (openButton) {
-        openButton.addEventListener(
-            'click',
-            function () {
-                hideFlyout();
-                hideCompleteDrawer();
-                showDrawer();
-            }
-        );
-    }
+    openButton.addEventListener(
+        'click',
+        function () {
+            hideFlyout();
+            hideCompleteDrawer();
+            showDrawer();
+        }
+    );
 
     var termHist = document.getElementById('amePosTermHist');
     var recentToggle = document.getElementById('amePosRecentToggle');

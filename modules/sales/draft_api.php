@@ -260,7 +260,8 @@ try {
         $db,
         $data['cart'] ?? [],
         $is_english,
-        false
+        false,
+        (int)$customer_id
     );
 
     $subtotal = (float)$inventory['subtotal'];

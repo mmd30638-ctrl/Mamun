@@ -134,6 +134,7 @@ if (function_exists('ame_sale_balance_apply')) {
 if (!function_exists('ame_memo_paper_rows_html')) {
     require_once __DIR__ . '/../../includes/memo_paper.php';
 }
+require_once __DIR__ . '/../../includes/memo_standalone_nav.php';
 $sale_book = $sale['balance_book'] ?? ame_balance_book(
     'sale',
     $sale['previous_customer_balance'] ?? 0,
@@ -295,6 +296,9 @@ $tg_url = 'https://t.me/share/url?url=' . rawurlencode($ame_public_memo) . '&tex
         .inv-btn-edit { background: #D97706; color: #ffffff; border-color: #D97706; }
         .inv-btn-edit:hover { background: #B45309; color: #ffffff; }
         .inv-btn-back { background: #ffffff; color: #374151; border-color: #D1D5DB; }
+        .inv-btn-home { background: #111827; color: #ffffff; border-color: #111827; }
+        .inv-btn-home:hover { background: #1f2937; color: #ffffff; }
+        .inv-nav-crumb { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
         /* প্রফেশনাল মেমো কন্টেইনার */
         .memo-wrapper {
@@ -666,6 +670,7 @@ $tg_url = 'https://t.me/share/url?url=' . rawurlencode($ame_public_memo) . '&tex
         <a class="inv-btn inv-btn-back" href="pos.php" title="<?php echo ame_ui('বিক্রয় কাউন্টারে ফিরে যান', 'Back to the sales counter'); ?>">
             <span><?php echo ame_ui('ডেস্ক', 'Desk'); ?></span>
         </a>
+        <?php ame_memo_nav_back_home(''); ?>
     </nav>
 
     <!-- মূল মেমো কন্টেইনার (এটি ছবি বা PDF হবে) -->
@@ -880,6 +885,11 @@ $tg_url = 'https://t.me/share/url?url=' . rawurlencode($ame_public_memo) . '&tex
     </div>
 
     <!-- স্ক্রিপ্ট লোডার -->
+    <?php
+    if (function_exists('ame_memo_header_print_js')) {
+        ame_memo_header_print_js();
+    }
+    ?>
     <script src="/assets/js/ame-memo-file.js?v=<?php echo htmlspecialchars($ame_ver, ENT_QUOTES, 'UTF-8'); ?>"></script>
     <script>
     (function () {

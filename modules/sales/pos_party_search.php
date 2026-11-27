@@ -77,7 +77,7 @@ $base_select = 'SELECT c.id, c.name, c.phone, c.alt_phone, c.customer_code, c.re
         LEFT JOIN suppliers s ON s.id = c.linked_supplier_id
         WHERE ' . implode(' AND ', $where) . '
         ORDER BY c.name ASC
-        LIMIT 40';
+        LIMIT 400';
 
 $sql = $base_select;
 
@@ -90,7 +90,7 @@ if (!$stmt && $wholesale_col) {
         LEFT JOIN suppliers s ON s.id = c.linked_supplier_id
         WHERE ' . implode(' AND ', $where) . '
         ORDER BY c.name ASC
-        LIMIT 40';
+        LIMIT 400';
     $stmt = @$db->prepare($sql);
 }
 if (!$stmt && $q !== '') {
@@ -103,7 +103,7 @@ if (!$stmt && $q !== '') {
             LEFT JOIN suppliers s ON s.id = c.linked_supplier_id
             WHERE ' . implode(' AND ', $where) . '
             ORDER BY c.name ASC
-            LIMIT 40';
+            LIMIT 400';
     $stmt = @$db->prepare($sql);
 }
 if (!$stmt) {

@@ -307,9 +307,9 @@ window.ameApplySaleDesktopViewport();
        তাই টোকেনটা এখানে JS-এ পাঠিয়ে দেওয়া হলো */
     window.AME_CSRF_TOKEN = <?php echo json_encode(csrf_token()); ?>;
 </script>
-<script src="/assets/js/pos-cart.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>-ex78"></script>
-<script src="/assets/js/pos-exchange.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>-ex78"></script>
-<script src="/assets/js/pos-payment.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>-ex78"></script>
+<script src="/assets/js/pos-cart.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>-ex80"></script>
+<script src="/assets/js/pos-exchange.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>-ex80"></script>
+<script src="/assets/js/pos-payment.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>-ex80"></script>
 <script>
 if (typeof window.submitFinalSale !== 'function') {
     window.submitFinalSale = function () {
@@ -317,7 +317,7 @@ if (typeof window.submitFinalSale !== 'function') {
     };
 }
 </script>
-<script src="/assets/js/pos-draft.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>-ex78"></script>
+<script src="/assets/js/pos-draft.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>-ex81"></script>
 <script src="/assets/js/ame-sale-desk.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>"></script>
 <script src="/assets/js/pos-discount-zero.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>"></script>
 <script src="/assets/js/pos-title-live.js?v=<?php echo htmlspecialchars($ame_pos_asset, ENT_QUOTES, 'UTF-8'); ?>"></script>
@@ -332,4 +332,8 @@ if (typeof window.submitFinalSale !== 'function') {
      হলো। -->
 
 <script src="/assets/js/ame-sales-pro.js?v=<?php echo htmlspecialchars(defined('AME_ASSET_VERSION') ? AME_ASSET_VERSION : '10.98.92', ENT_QUOTES, 'UTF-8'); ?>" defer></script>
+<link rel="stylesheet" href="/assets/css/pos-top-final.css?v=<?php echo htmlspecialchars(AME_ASSET_VERSION, ENT_QUOTES, 'UTF-8'); ?>">
+<link rel="stylesheet" href="/assets/css/pos-cash-paid.css?v=<?php echo htmlspecialchars(AME_ASSET_VERSION, ENT_QUOTES, 'UTF-8'); ?>">
+<link rel="stylesheet" href="/assets/css/ame-pos-pop-fit.css?v=<?php echo htmlspecialchars(AME_ASSET_VERSION, ENT_QUOTES, 'UTF-8'); ?>">
+<script src="/assets/js/pos-top-nav-fill.js?v=<?php echo htmlspecialchars(AME_ASSET_VERSION, ENT_QUOTES, 'UTF-8'); ?>" defer></script>
 <?php include '../../partials/footer.php'; ?>

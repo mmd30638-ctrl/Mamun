@@ -498,9 +498,10 @@ function ame_sale_admin_services_payload_from_sale(mysqli $db, int $sale_id, arr
     $out = [];
     $st = @$db->prepare(
         'SELECT ss.engineer_id, ss.service_type, ss.amount,
-                COALESCE(NULLIF(TRIM(e.name), ""), NULLIF(TRIM(ss.engineer_name), ""), "") AS engineer_name
+                COALESCE(NULLIF(TRIM(emp.name), ""), NULLIF(TRIM(e.name), ""), NULLIF(TRIM(ss.engineer_name), ""), "") AS engineer_name
          FROM sale_services ss
          LEFT JOIN engineers e ON e.id = ss.engineer_id
+         LEFT JOIN employees emp ON emp.id = e.employee_id
          WHERE ss.sale_id = ?
          ORDER BY ss.id ASC'
     );
@@ -1240,7 +1241,7 @@ function ame_sale_admin_rewrite(mysqli $db, array $sale, array $data, int $user_
     if (empty($data['cart']) && $service_amount <= 0) {
         ame_sale_fail($is_english, 'প্রথমে পণ্য অথবা সার্ভিস যোগ করুন।', 'Add a product or service first.');
     }
-    ame_sale_assert_service_engineers($db, $service_lines, $is_english);
+    ame_sale_assert_service_engineers($db, $service_lines, $is_english, false);
 
     $vat_percent = round((float)($data['vat_percent'] ?? 0), 2);
     $discount = max(0, round((float)($data['discount'] ?? 0), 2));
@@ -1251,7 +1252,7 @@ function ame_sale_admin_rewrite(mysqli $db, array $sale, array $data, int $user_
 
     $customer = ame_sale_customer($db, $customer_id, $is_english);
     $payment_data = ame_sale_payments($db, $data, $is_english);
-    $inventory = ame_sale_prepare_items($db, $data['cart'] ?? [], $is_english, false);
+    $inventory = ame_sale_prepare_items($db, $data['cart'] ?? [], $is_english, false, (int)$customer_id);
     $subtotal = (float)$inventory['subtotal'];
     $vat_amount = round(($subtotal * $vat_percent) / 100, 2);
     $gross_bill = round($subtotal + $vat_amount + $service_amount, 2);

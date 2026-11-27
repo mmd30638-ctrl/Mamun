@@ -505,7 +505,7 @@ html body.ame-pos-terminal-page #main-content .pos-draft-drawer .pos-recent-tabl
     if (window.caches && caches.keys) {
         caches.keys().then(function (keys) {
             keys.forEach(function (key) {
-                if (key.indexOf('ame-pwa-') === 0 && key !== 'ame-pwa-v1098261') {
+                if (key.indexOf('ame-pwa-') === 0 && key !== 'ame-pwa-v10981178') {
                     caches.delete(key);
                 }
             });

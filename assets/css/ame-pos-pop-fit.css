@@ -1,0 +1,236 @@
+/* POS overlays stay inside the visible viewport on phone, tablet and desktop. */
+
+html body.ame-pos-terminal-page .ame-cash-ask,
+html body.ame-pos-terminal-page .ame-cf-backdrop,
+html body.ame-pos-terminal-page #amePosAsk {
+  position: fixed !important;
+  top: var(--ame-vv-top, 0px) !important;
+  left: var(--ame-vv-left, 0px) !important;
+  width: var(--ame-vv-width, 100vw) !important;
+  height: var(--ame-vv-height, 100dvh) !important;
+  right: auto !important;
+  bottom: auto !important;
+  inset: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  padding: 16px !important;
+  box-sizing: border-box !important;
+  transform: none !important;
+  z-index: 4000000 !important;
+  pointer-events: auto !important;
+}
+
+html body.ame-pos-terminal-page #amePosOverlay:not([hidden]) {
+  position: fixed !important;
+  top: var(--ame-vv-top, 0px) !important;
+  left: var(--ame-vv-left, 0px) !important;
+  width: var(--ame-vv-width, 100vw) !important;
+  height: var(--ame-vv-height, 100dvh) !important;
+  right: auto !important;
+  bottom: auto !important;
+  z-index: 1000000 !important;
+  pointer-events: auto !important;
+}
+
+html body.ame-pos-terminal-page .ame-cash-ask-card,
+html body.ame-pos-terminal-page .ame-cf-card {
+  width: min(420px, 100%) !important;
+  max-width: 100% !important;
+  max-height: calc(var(--ame-vv-height, 100dvh) - 32px) !important;
+  margin: 0 auto !important;
+  overflow: auto !important;
+  transform: none !important;
+  border-radius: 16px !important;
+}
+
+html body.ame-pos-terminal-page #main-content,
+html body.ame-pos-terminal-page .ame-pos-page,
+html body.ame-pos-terminal-page .ame-sale-desk,
+html body.ame-pos-terminal-page .ame-pos-term-top,
+html body.ame-pos-terminal-page #amePosTopStrip,
+html body.ame-pos-terminal-page #amePosTopTools,
+html body.ame-pos-terminal-page #amePosChargePair,
+html body.ame-pos-terminal-page #amePosChargePair > *,
+html body.ame-pos-terminal-page .ame-pos-search,
+html body.ame-pos-terminal-page #posCustomerBox,
+html body.ame-pos-terminal-page .ame-pos-recent-wrap,
+html body.ame-pos-terminal-page .ame-pos-top-item-wrap {
+  overflow: visible !important;
+}
+
+html body.ame-pos-terminal-page #ameProductSearchModal:has(#search-res:not(:empty)),
+html body.ame-pos-terminal-page #main-content .ame-sale-desk #ameProductSearchModal:has(#search-res:not(:empty)),
+html body.ame-sales-pro.ame-pos-terminal-page #main-content .ame-sale-desk #ameProductSearchModal:has(#search-res:not(:empty)) {
+  position: fixed !important;
+  top: var(--ame-product-pop-top, 12px) !important;
+  left: var(--ame-product-pop-left, 8px) !important;
+  width: var(--ame-product-pop-width, calc(100vw - 16px)) !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  max-width: min(720px, calc(var(--ame-vv-width, 100vw) - 16px)) !important;
+  max-height: var(--ame-product-pop-max, 58dvh) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  z-index: 4000010 !important;
+  pointer-events: auto !important;
+}
+
+html body.ame-pos-terminal-page #ameCustomerSuggestModal:has(#posCustomerSearchList:not([hidden])),
+html body.ame-pos-terminal-page #main-content .ame-sale-desk #ameCustomerSuggestModal:has(#posCustomerSearchList:not([hidden])),
+html body.ame-sales-pro.ame-pos-terminal-page #main-content .ame-sale-desk #ameCustomerSuggestModal:has(#posCustomerSearchList:not([hidden])) {
+  position: fixed !important;
+  top: var(--ame-customer-pop-top, 12px) !important;
+  left: var(--ame-customer-pop-left, 8px) !important;
+  width: var(--ame-customer-pop-width, calc(100vw - 16px)) !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  max-width: min(720px, calc(var(--ame-vv-width, 100vw) - 16px)) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  max-height: var(--ame-customer-pop-max, 58dvh) !important;
+  overflow: hidden !important;
+  z-index: 4000010 !important;
+  pointer-events: auto !important;
+}
+
+html body.ame-pos-terminal-page #ameProductSearchModal #search-res,
+html body.ame-pos-terminal-page #ameCustomerSuggestModal #posCustomerSearchList,
+html body.ame-pos-terminal-page #search-res:not(:empty),
+html body.ame-pos-terminal-page #posCustomerSearchList:not([hidden]) {
+  flex: 1 1 auto !important;
+  min-height: 140px !important;
+  max-height: calc(var(--ame-vv-height, 80dvh) - 88px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  touch-action: pan-y !important;
+  pointer-events: auto !important;
+  overscroll-behavior: contain !important;
+}
+html body.ame-pos-terminal-page #search-res .res-item,
+html body.ame-pos-terminal-page #posCustomerSearchList button {
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+
+html body.ame-pos-terminal-page #amePosRecentFlyout.is-open,
+html body.ame-pos-terminal-page #main-content .ame-sale-desk #amePosRecentFlyout.is-open,
+html body.ame-sales-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools .ame-pos-recent-flyout.is-open {
+  position: fixed !important;
+  top: var(--ame-recent-top, 80px) !important;
+  left: var(--ame-recent-left, 8px) !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: var(--ame-recent-w, 220px) !important;
+  max-width: calc(100vw - 16px) !important;
+  max-height: var(--ame-recent-max, 50dvh) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  z-index: 1000004 !important;
+}
+
+html body.ame-pos-terminal-page .ame-eng-search-res.is-open {
+  position: fixed !important;
+  top: var(--ame-eng-top, 80px) !important;
+  left: var(--ame-eng-left, 8px) !important;
+  right: auto !important;
+  width: var(--ame-eng-w, 280px) !important;
+  max-width: calc(100vw - 16px) !important;
+  max-height: var(--ame-eng-max, 40dvh) !important;
+  overflow-y: auto !important;
+  z-index: 1000005 !important;
+}
+
+html body.ame-pos-terminal-page #ameCustomItemBox:not([hidden]),
+html body.ame-pos-terminal-page #amePosServiceBox:not([hidden]),
+html body.ame-pos-terminal-page #main-content .ame-sale-desk #ameCustomItemBox:not([hidden]),
+html body.ame-pos-terminal-page #main-content .ame-sale-desk #amePosServiceBox:not([hidden]) {
+  position: fixed !important;
+  top: var(--ame-fold-top, 8px) !important;
+  left: var(--ame-fold-left, 8px) !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  width: var(--ame-fold-width, min(640px, calc(100vw - 16px))) !important;
+  max-width: min(720px, calc(var(--ame-vv-width, 100vw) - 16px)) !important;
+  max-height: var(--ame-fold-max, min(86dvh, 720px)) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  z-index: 1000002 !important;
+}
+
+html body.ame-pos-terminal-page #draftDrawer.open,
+html body.ame-pos-terminal-page #main-content #draftDrawer.open {
+  inset: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)) !important;
+  box-sizing: border-box !important;
+}
+
+html body.ame-pos-terminal-page #draftDrawer.open .pos-recent-modal,
+html body.ame-pos-terminal-page #draftDrawer.open .pos-draft-panel {
+  width: min(480px, 100%) !important;
+  max-width: 100% !important;
+  max-height: min(86dvh, 720px) !important;
+}
+
+html body.ame-pos-terminal-page > .ame-desk-method-menu.is-open {
+  inset: 0 !important;
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)) !important;
+}
+
+html body.ame-pos-terminal-page > .ame-desk-method-menu.is-open .ame-desk-method-list:not([hidden]) {
+  width: min(420px, 100%) !important;
+  max-height: min(78dvh, 560px) !important;
+}
+
+html body.ame-pos-terminal-page #amePosTypeLine:not(.is-shut) {
+  flex-wrap: wrap !important;
+  max-height: min(42dvh, 280px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+html body.ame-pos-terminal-page #amePosOverlay,
+html body.ame-pos-terminal-page #amePosOverlay:not([hidden]),
+html body.ame-pos-terminal-page .ame-cash-ask,
+html body.ame-pos-terminal-page .ame-cf-backdrop,
+html body.ame-pos-terminal-page #amePosAsk,
+html body.ame-pos-terminal-page #draftDrawer.open,
+html body.ame-pos-terminal-page #main-content #draftDrawer.open,
+html body.ame-pos-terminal-page > .ame-desk-method-menu.is-open,
+html body.ame-pos-terminal-page .pos-customer-modal.open,
+html body.ame-sales-pro.ame-pos-terminal-page #main-content .ame-sale-desk .pos-customer-modal.open,
+html body.ame-pos-terminal-page .pos-draft-drawer.open,
+html body.ame-pos-terminal-page #main-content .pos-draft-drawer,
+html body.ame-pos-terminal-page .ame-account-sheet {
+  background: transparent !important;
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 480px) {
+  html body.ame-pos-terminal-page #search-res,
+  html body.ame-pos-terminal-page #search-res:not(:empty),
+  html body.ame-pos-terminal-page #posCustomerSearchList,
+  html body.ame-pos-terminal-page #posCustomerSearchList:not([hidden]),
+  html body.ame-pos-terminal-page #ameCustomerSuggestModal #posCustomerSearchList:not([hidden]) {
+    grid-template-columns: 1fr !important;
+  }
+  html body.ame-pos-terminal-page #search-res .res-item,
+  html body.ame-pos-terminal-page #posCustomerSearchList button {
+    min-height: 72px !important;
+  }
+}

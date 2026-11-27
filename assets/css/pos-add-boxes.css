@@ -23,6 +23,62 @@ html body.ame-sales-pro.ame-pos-terminal-page #main-content .ame-sale-desk butto
   stroke: #3D2A12 !important;
 }
 
+/* নতুন পণ্য / নতুন ক্রেতা — হেডার আইকন সারিতে */
+html body.ame-pos-terminal-page:not(.ame-purchase-desk):not(.ame-purchase-terminal-page) .master-header-fixed .hdr-btn-group {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  max-width: 100% !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+}
+html body.ame-pos-terminal-page .master-header-fixed .hdr-pos-adds {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  order: 20 !important;
+  align-items: center !important;
+  gap: 4px !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+html body.ame-pos-terminal-page .master-header-fixed .hdr-pos-adds #openQuickCustomer,
+html body.ame-pos-terminal-page .master-header-fixed .hdr-pos-adds #amePosAddProductBtn,
+html body.ame-pos-terminal-page .master-header-fixed .hdr-pos-adds button.ame-desk-tool-add {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  margin: 0 !important;
+  padding: 0 8px !important;
+  border-radius: 9px !important;
+  border: 1px solid #D4C4A8 !important;
+  background: #EFE6D4 !important;
+  color: #3D2A12 !important;
+  -webkit-text-fill-color: #3D2A12 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1.1 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+html body.ame-pos-terminal-page .master-header-fixed .hdr-pos-adds button.ame-desk-tool-add svg {
+  width: 12px !important;
+  height: 12px !important;
+  flex-shrink: 0 !important;
+  stroke: #3D2A12 !important;
+}
+html body.ame-pos-terminal-page .master-header-fixed .hdr-brand-clock {
+  order: 2 !important;
+}
+
 html body.ame-pos-terminal-page #main-content .ame-sale-desk #ameCustomItemBox,
 html body.ame-pos-terminal-page #main-content .ame-sale-desk #ameCustomItemBox:not([hidden]),
 html body.ame-sales-pro.ame-pos-terminal-page #main-content .ame-sale-desk #ameCustomItemBox:not([hidden]),

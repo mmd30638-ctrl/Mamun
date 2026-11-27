@@ -906,12 +906,32 @@ if (typeof document !== 'undefined') {
 
         function goCompletedInvoice(saleId) {
             const id = Number(saleId || 0);
-            if (id > 0) {
-                amePosWriteRapidMemory(requestData, { sale_id: id });
-                window.location.replace('invoice.php?id=' + encodeURIComponent(String(id)) + '&from=complete');
-                return;
+            var flew = false;
+            function go() {
+                if (flew) return;
+                flew = true;
+                if (id > 0) {
+                    amePosWriteRapidMemory(requestData, { sale_id: id });
+                    window.location.replace('invoice.php?id=' + encodeURIComponent(String(id)) + '&from=complete');
+                    return;
+                }
+                window.location.replace('pos.php?sold=1');
             }
-            window.location.replace('pos.php?sold=1');
+            try {
+                if (window.triggerMoneyFlyAnimation) {
+                    var plan = window.AmeMoneyFly && AmeMoneyFly.posReceivePlan
+                        ? AmeMoneyFly.posReceivePlan(submitButton || document.getElementById('amePosCompleteBtn'))
+                        : null;
+                    var payBtn = (plan && plan.from) || submitButton || document.getElementById('amePosCompleteBtn');
+                    var acc = (plan && plan.to) || document.querySelector('.ame-desk-paybox');
+                    var paid = (plan && plan.amount) || 0;
+                    if (!paid) (payments || []).forEach(function (p) { paid += Number(p.amount || 0); });
+                    window.triggerMoneyFlyAnimation(payBtn, acc || payBtn, paid, 'in', { onDone: go, force: true });
+                    setTimeout(go, 1200);
+                    return;
+                }
+            } catch (eFly) {}
+            go();
         }
 
         function finishQueuedSale(ref) {

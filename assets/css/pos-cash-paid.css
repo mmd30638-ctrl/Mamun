@@ -43,13 +43,20 @@ html body.ame-sales-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-
 
 .ame-cash-ask {
   position: fixed;
-  inset: 0;
-  z-index: 960000;
+  top: var(--ame-vv-top, 0px);
+  left: var(--ame-vv-left, 0px);
+  width: var(--ame-vv-width, 100vw);
+  height: var(--ame-vv-height, 100dvh);
+  right: auto;
+  bottom: auto;
+  inset: auto;
+  z-index: 4000000;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 18px;
-  background: rgba(11, 30, 77, 0.58);
+  box-sizing: border-box;
+  background: transparent;
 }
 
 .ame-cash-ask-card {

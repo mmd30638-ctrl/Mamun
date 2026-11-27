@@ -81,9 +81,7 @@ if (session_status() === PHP_SESSION_NONE) {
     $is_https = ame_is_https();
     $cookie_path = '/';
     $session_name = 'PHPSESSID';
-    if (function_exists('ame_is_lab_host') && ame_is_lab_host()) {
-        $session_name = 'APONSHOP_LAB';
-    } elseif (function_exists('ame_is_staging_app') && ame_is_staging_app()) {
+    if (function_exists('ame_is_staging_app') && ame_is_staging_app()) {
         $session_name = 'APONSHOP_STG';
         $script = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
         if (str_starts_with($script, '/staging/') || $script === '/staging') {
@@ -112,7 +110,7 @@ date_default_timezone_set('Asia/Dhaka');
 // ফলে সবসময় ডিফল্ট মান '1.0' ব্যবহার হতো, অর্থাৎ CSS/JS বদলালেও পুরনো
 // ব্রাউজার-ক্যাশ ভাঙত না। এখন এখান থেকে কেন্দ্রীয়ভাবে সেট করা হচ্ছে —
 // ভবিষ্যতে CSS/JS বদলালে শুধু নিচের সংখ্যাটা বাড়ালেই যথেষ্ট।
-define('AME_ASSET_VERSION', '10.98.1023');
+define('AME_ASSET_VERSION', '10.98.1209');
 $sys_version = AME_ASSET_VERSION;
 
 // স্পিড লক: SPEED.txt মুছবেন না। সেটিংস → স্পিড সিস্টেম। docs/performance-standards.md
@@ -123,7 +121,7 @@ $sys_version = AME_ASSET_VERSION;
 
 if (!defined('AME_APP_VERSION')) {
     /* লিটারেল লাগে Easy Update preflight (পুরনো ame_easy_update_read_version_from_root)। */
-    define('AME_APP_VERSION', '10.98.1023');
+    define('AME_APP_VERSION', '10.98.1209');
 }
 if (function_exists('opcache_reset')) {
     $ameOpcMark = dirname(__DIR__) . '/storage/opc.ver';
@@ -160,6 +158,9 @@ if ((!isset($db) || !($db instanceof mysqli)) && $ame_page_now !== 'install.php'
 // ৪.১. গ্লোবাল হেল্পার ফাংশন (admin_only, clean_input, log_activity, csrf_token, format_bdt)
 require_once __DIR__ . '/lang_helper.php';
 require_once __DIR__ . '/helpers.php';
+if (is_file(__DIR__ . '/memo_header.php')) {
+    require_once __DIR__ . '/memo_header.php';
+}
 require_once __DIR__ . '/memo_functions.php';
 require_once __DIR__ . '/ledger_lock.php';
 require_once __DIR__ . '/running_ledger.php';
@@ -276,9 +277,21 @@ if (isset($db) && $db instanceof mysqli) {
         }
         }
 
+        if (function_exists('ame_memo_header_ensure')) {
+            ame_memo_header_ensure($db);
+        }
         $res = $db->query("SELECT * FROM settings LIMIT 1");
         if ($res && $res->num_rows > 0) {
             $shop = $res->fetch_assoc();
+            if (function_exists('ame_demo_tenant_sync_shop_settings')) {
+                ame_demo_tenant_sync_shop_settings($db, $shop);
+            }
+            if (function_exists('ame_demo_tenant_sync_memo_header')) {
+                ame_demo_tenant_sync_memo_header($db, $shop);
+            }
+            if (function_exists('ame_demo_tenant_ensure_users')) {
+                ame_demo_tenant_ensure_users($db);
+            }
             if (function_exists('ame_ensure_shop_branding')) {
                 ame_ensure_shop_branding($db, $shop);
             }
@@ -308,7 +321,14 @@ if (isset($db) && $db instanceof mysqli) {
 $current_page = basename($_SERVER['PHP_SELF']);
 $public_pages = [
     'login.php',
+    'one_day_login.php',
     'process_login.php',
+    'super_admin_login.php',
+    'process_super_admin_login.php',
+    'login_super_otp.php',
+    'process_super_admin_otp.php',
+    'login_super_email.php',
+    'process_super_admin_email.php',
     'manifest.php',
     'forgot_password.php',
     'process_forgot_password.php',
@@ -321,17 +341,34 @@ $public_pages = [
     'download.php',
     'download_update.php',
     'one_click.php',
+    'apply_login_reset.php',
+    'wipe_except_admin.php',
+    'phone_patch.php',
+    'get.php',
     'install.php',
     'pos_layout_designer.php',
     'layout_designer.php',
     'invoice.php',
     'invoice_digital.php',
     'invoice_a4.php',
-    'subdomain_test.php',
+    'site_home.php',
+    'about.php',
+    'contact.php',
+    'services.php',
+    'privacy.php',
+    'terms.php',
+    'faq.php',
+    'sitemap.php',
+    'site_md.php',
 ];
 
 $ame_cli_cron = PHP_SAPI === 'cli' && (defined('AME_DUTY_CRON') || defined('AME_DAILY_BACKUP_CRON'));
-if (!isset($_SESSION['user_id']) && !in_array($current_page, $public_pages, true) && !$ame_cli_cron) {
+$ame_public_ok = (defined('AME_PUBLIC_SITE') && AME_PUBLIC_SITE)
+    || in_array($current_page, $public_pages, true);
+if (!isset($_SESSION['user_id']) && !$ame_public_ok && !$ame_cli_cron) {
+    if (function_exists('ame_request_wants_json') && ame_request_wants_json()) {
+        ame_json_deny(401, 'আগে সাইন ইন করুন।', 'Please sign in first.');
+    }
     header("Location: /login.php");
     exit();
 }
@@ -379,10 +416,6 @@ if (isset($_SESSION['user_id']) && !in_array($current_page, $public_pages, true)
             exit();
         }
     }
-    if (!headers_sent() && !in_array($current_page, ['islamic_audio_stream.php'], true)) {
-        header('Cache-Control: no-store, no-cache, must-revalidate, private');
-        header('Pragma: no-cache');
-    }
     if (isset($db) && $db instanceof mysqli) {
         ame_enforce_page_permission($db);
         // কাস্টমার-কার্ডের মতো শুধু-পড়ার অনুরোধে স্কিমা সিঙ্ক, ডিউটি ও
@@ -409,6 +442,9 @@ if (isset($_SESSION['user_id']) && !in_array($current_page, $public_pages, true)
             }
             if (is_file(__DIR__ . '/staff_duty.php')) {
                 require_once __DIR__ . '/staff_duty.php';
+            }
+            if (is_file(__DIR__ . '/staff_rename.php')) {
+                require_once __DIR__ . '/staff_rename.php';
             }
             if (is_file(__DIR__ . '/engineer_bill_lock.php')) {
                 require_once __DIR__ . '/engineer_bill_lock.php';
@@ -453,6 +489,13 @@ if (isset($_SESSION['user_id']) && !in_array($current_page, $public_pages, true)
             ame_module_control_block($db);
         }
     }
+}
+
+if (is_file(__DIR__ . '/demo_tenant.php')) {
+    require_once __DIR__ . '/demo_tenant.php';
+}
+if (is_file(__DIR__ . '/memo_header.php')) {
+    require_once __DIR__ . '/memo_header.php';
 }
 
 require_once __DIR__ . '/global_responsive_standard.php';

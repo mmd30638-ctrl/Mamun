@@ -83,7 +83,7 @@ function ame_seed_default_role_permissions($db): void
     }
     $seeded = true;
     foreach (ame_default_role_modules() as $role => $modules) {
-        $role = ame_role_key($role);
+        $role = function_exists('ame_role_key') ? ame_role_key($role) : strtolower((string)$role);
         $count = 0;
         $chk = $db->prepare('SELECT COUNT(*) AS n FROM role_permissions WHERE LOWER(role_key) = ?');
         if ($chk) {
@@ -113,7 +113,7 @@ function get_all_modules()
     return [
         'm-sales' => '🧾 বিক্রয় ও POS',
         'm-sales-report' => '📊 বিক্রয় রিপোর্ট',
-        'm-sales-returns' => '🔄 বিক্রয় ফেরত মডিউল',
+        'm-sales-returns' => '🔄 বিক্রয় ফেরত',
         'm-purchase' => '🚚 ক্রয়',
         'm-purchase-returns' => '↩️ ক্রয় ফেরত',
         'm-inv' => '📦 ইনভেন্টরি',
@@ -170,7 +170,7 @@ function ame_user_permission_keys(mysqli $db, int $user_id): array
 
 function has_permission($db, $module_key) {
     if (!isset($_SESSION['role'])) return false;
-    if (ame_role_is_full_access($_SESSION['role'] ?? '')) return true;
+    if (function_exists('ame_role_is_full_access') && ame_role_is_full_access($_SESSION['role'] ?? '')) return true;
 
     // পারফরম্যান্স ফিক্স: একই পেজে (যেমন সাইডবার রেন্ডার করার সময়)
     // has_permission() বারবার একই module_key দিয়ে কল হয় না ঠিকই, কিন্তু
@@ -217,7 +217,7 @@ function has_permission($db, $module_key) {
         }
     }
 
-    $roleKey = ame_role_key($_SESSION['role'] ?? '');
+    $roleKey = function_exists('ame_role_key') ? ame_role_key($_SESSION['role'] ?? '') : strtolower((string)($_SESSION['role'] ?? ''));
     $stmt = $db->prepare("SELECT id FROM role_permissions WHERE LOWER(role_key) = ? AND module_key = ?");
     if (!$stmt) {
         error_log('has_permission: prepare(role_permissions) failed — ' . $db->error);
@@ -331,10 +331,13 @@ function ame_enforce_page_permission(mysqli $db): void
         header('Location: /index.php');
         exit;
     }
-    if (ame_role_is_full_access($_SESSION['role'] ?? '')) {
+    if (function_exists('ame_role_is_full_access') && ame_role_is_full_access($_SESSION['role'] ?? '')) {
         return;
     }
     $mod = ame_module_for_request();
+    if ($mod === 'm-sales-returns' && !empty($_SESSION['user_id'])) {
+        return;
+    }
     if ($mod && !has_permission($db, $mod)) {
         if ($mod === 'm-hrm' && str_contains($path, '/modules/reports/employee_report') && has_permission($db, 'm-reports')) {
             return;

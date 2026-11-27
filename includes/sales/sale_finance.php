@@ -521,7 +521,7 @@ function ame_sale_parse_services($data, $is_english, $db = null)
     ];
 }
 
-function ame_sale_assert_service_engineers($db, $lines, $is_english)
+function ame_sale_assert_service_engineers($db, $lines, $is_english, $requireDuty = true)
 {
     if (!is_array($lines) || $lines === []) {
         return;
@@ -559,6 +559,14 @@ function ame_sale_assert_service_engineers($db, $lines, $is_english)
                 $is_english,
                 'নির্বাচিত ইঞ্জিনিয়ার সক্রিয় নয়।',
                 'The selected engineer is inactive.'
+            );
+        }
+        if ($requireDuty && function_exists('ame_staff_engineer_on_duty_today') && !ame_staff_engineer_on_duty_today($db, $engineer_id)) {
+            $stmt->close();
+            ame_sale_fail(
+                $is_english,
+                'AME_DUTY:এই কর্মী আজ ডিউটিতে নেই। হেডারের কর্মী আইকন থেকে অন করুন।',
+                'AME_DUTY:This worker is not on duty today. Turn them on from the header staff icon.'
             );
         }
     }

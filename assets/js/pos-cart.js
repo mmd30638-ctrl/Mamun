@@ -98,23 +98,41 @@ function selectedPriceMode() {
     return selected ? selected.value : 'retail';
 }
 
+function catalogPriceForMode(product, mode) {
+    const retail = posNumber(product && product.sale_price);
+    if (mode === 'wholesale') {
+        const wholesale = posNumber(product && product.wholesale_price);
+        return wholesale > 0 ? wholesale : retail;
+    }
+    if (mode === 'dealer') {
+        const dealer = posNumber(product && product.dealer_price);
+        return dealer > 0 ? dealer : retail;
+    }
+    return retail;
+}
+
 function productPrice(product) {
-    if (product && (product.is_custom || product.price_locked)) {
+    if (product && product.is_custom) {
         return posNumber(product.current_price);
     }
-
-    const mode = selectedPriceMode();
-
-    if (mode === 'wholesale') {
-        return posNumber(product.wholesale_price);
+    if (product && product.price_locked) {
+        return posNumber(product.current_price);
     }
-
-    if (mode === 'dealer') {
-        return posNumber(product.dealer_price);
-    }
-
-    return posNumber(product.sale_price);
+    return catalogPriceForMode(product, selectedPriceMode());
 }
+
+function applyPriceModeToCart() {
+    cart.forEach(function (item) {
+        if (!item || item.is_custom) {
+            return;
+        }
+        item.price_locked = false;
+        item.current_price = catalogPriceForMode(item, selectedPriceMode());
+    });
+    renderCart();
+}
+
+window.applyPriceModeToCart = applyPriceModeToCart;
 
 function toggleCustomerMode() {
     const registered = selectedCustomerType() === 'Registered';
@@ -269,7 +287,12 @@ function renderSearchResults(products) {
         item.appendChild(information);
         item.appendChild(price);
 
-        item.addEventListener('click', function () {
+        item.addEventListener('mousedown', function (event) {
+            event.preventDefault();
+        });
+        item.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
             addToCart(product);
         });
 
@@ -876,9 +899,7 @@ function renderCart() {
 
     cart.forEach(function (item, index) {
         if (!item.is_custom && !item.price_locked) {
-            item.current_price = productPrice(item);
-        } else {
-            item.current_price = productPrice(item);
+            item.current_price = catalogPriceForMode(item, selectedPriceMode());
         }
 
         const math = ameLineMath(item);
@@ -986,10 +1007,18 @@ function renderCart() {
             unitPick.addEventListener('change', function () {
                 item.unit_id = Number(unitPick.value);
                 item.units.forEach(function (unit) {
-                    if (Number(unit.unit_id) === item.unit_id && unit.sale_price) {
-                        item.sale_price = posNumber(unit.sale_price);
-                        item.current_price = posNumber(unit.sale_price);
-                        item.price_locked = true;
+                    if (Number(unit.unit_id) === item.unit_id) {
+                        if (unit.sale_price) {
+                            item.sale_price = posNumber(unit.sale_price);
+                        }
+                        if (unit.wholesale_price) {
+                            item.wholesale_price = posNumber(unit.wholesale_price);
+                        }
+                        if (unit.dealer_price) {
+                            item.dealer_price = posNumber(unit.dealer_price);
+                        }
+                        item.price_locked = false;
+                        item.current_price = catalogPriceForMode(item, selectedPriceMode());
                     }
                 });
                 renderCart();
@@ -1162,6 +1191,31 @@ if (productSearch) {
     });
 }
 
+(function () {
+    var box = posElement('search-res');
+    if (!box || box.getAttribute('data-ame-pick') === '1') {
+        return;
+    }
+    box.setAttribute('data-ame-pick', '1');
+    box.addEventListener('mousedown', function (event) {
+        if (event.target.closest('.res-item')) {
+            event.preventDefault();
+        }
+    });
+    box.addEventListener('click', function (event) {
+        var btn = event.target.closest('.res-item');
+        if (!btn) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        var index = searchResultButtons().indexOf(btn);
+        if (index >= 0 && searchHits[index]) {
+            addToCart(searchHits[index]);
+        }
+    });
+})();
+
 /* Enter completes or submits through enter-submit.js.
    Product search and the customer list still take Enter while they are open. */
 
@@ -1176,11 +1230,7 @@ if (window.AmeOfflineCatalog && typeof AmeOfflineCatalog.fillPosSelects === 'fun
 
 document.querySelectorAll('input[name="price_mode"]').forEach(function (radio) {
     radio.addEventListener('change', function () {
-        cart.forEach(function (item) {
-            if (!item.is_custom) {
-                item.price_locked = false;
-            }
-        });
+        applyPriceModeToCart();
     });
 });
 
@@ -1271,8 +1321,8 @@ window.ameClearPosSale = function () {
     }
     var extraModes = posElement('extraPriceModes');
     if (extraModes) {
-        extraModes.hidden = true;
-        extraModes.classList.remove('show', 'is-open');
+        extraModes.hidden = false;
+        extraModes.classList.add('show', 'is-open');
     }
     var priceToggle = posElement('priceModeToggle');
     if (priceToggle) {

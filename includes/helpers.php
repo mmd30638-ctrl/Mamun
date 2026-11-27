@@ -54,6 +54,12 @@ function esc_html($value) {
     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
 }
 
+/** HTML attribute values (class, aria-label, data-*). Same encoding as esc_html. */
+function esc_attr($value): string
+{
+    return esc_html($value);
+}
+
 /**
  * পুরনো POS/Excel থেকে আসা নাম: &zwj; &rdquo; &#039; ও লুকানো ইউনিকোড সরানো।
  */
@@ -320,6 +326,9 @@ function csrf_field() {
 function csrf_verify() {
     $submitted = (string)($_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     if (empty($_SESSION['csrf_token']) || $submitted === '' || !hash_equals((string)$_SESSION['csrf_token'], $submitted)) {
+        if (function_exists('ame_request_wants_json') && ame_request_wants_json()) {
+            ame_json_deny(403, 'নিরাপত্তা যাচাই ব্যর্থ হয়েছে (CSRF)। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।', 'Security check failed (CSRF). Refresh the page and try again.');
+        }
         http_response_code(403);
         die('❌ নিরাপত্তা যাচাই ব্যর্থ হয়েছে (CSRF)। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।');
     }
@@ -458,11 +467,29 @@ function shop_setting($key, $default = '') {
 
 function ame_shop_identity_name(): string
 {
+    if (function_exists('ame_demo_tenant_manifest')) {
+        $m = ame_demo_tenant_manifest();
+        if (is_array($m)) {
+            $n = trim((string)($m['shop_name'] ?? ''));
+            if ($n !== '') {
+                return $n;
+            }
+        }
+    }
     return 'মা ইঞ্জিনিয়ারিং ওয়ার্কশপ এন্ড মামন ট্রেডার্স';
 }
 
 function ame_shop_identity_tagline(): string
 {
+    if (function_exists('ame_demo_tenant_manifest')) {
+        $m = ame_demo_tenant_manifest();
+        if (is_array($m)) {
+            $t = trim((string)($m['shop_tagline'] ?? ''));
+            if ($t !== '') {
+                return $t;
+            }
+        }
+    }
     return 'স্পেয়ার পার্টস ব্যবসা ও ইঞ্জিনিয়ারিং ওয়ার্কশপ';
 }
 
@@ -516,12 +543,32 @@ function ame_ensure_shop_branding($db, array &$shop): void
     $ma = 'ma-logo.png';
     $imgDir = dirname(__DIR__) . '/assets/img';
     $legacyLogo = 'shop_logo_6f6e645e4b9b_1788379041.png';
-    if (is_file($imgDir . '/' . $ma) && (
+    $demoPack = function_exists('ame_demo_tenant_active') && ame_demo_tenant_active();
+    if (!$demoPack && is_file($imgDir . '/' . $ma) && (
         $logo === '' ||
         $logo === $legacyLogo ||
         ($logo !== '' && !is_file($imgDir . '/' . basename($logo)))
     )) {
         $new_logo = $ma;
+    }
+    if ($demoPack && function_exists('ame_demo_tenant_desired_logo_filename')) {
+        $want = ame_demo_tenant_desired_logo_filename();
+        if ($want !== '' && ($logo === '' || $logo === $ma || $logo === $legacyLogo)) {
+            $new_logo = $want;
+        }
+        if (function_exists('ame_demo_tenant_manifest')) {
+            $dm = ame_demo_tenant_manifest();
+            if (is_array($dm)) {
+                $dn = trim((string)($dm['shop_name'] ?? ''));
+                $dt = trim((string)($dm['shop_tagline'] ?? ''));
+                if ($dn !== '') {
+                    $new_name = $dn;
+                }
+                if ($dt !== '') {
+                    $new_tag = $dt;
+                }
+            }
+        }
     }
     if ($new_name === $name && $new_tag === $tag && $new_logo === $logo) {
         $shop['shop_name'] = $name;
@@ -556,29 +603,87 @@ function shop_short_name() {
 
 /* লোগো/আইকন-এর পূর্ণাঙ্গ ওয়েব পাথ; সেট করা না থাকলে ডিফল্ট আইকন দেখায় */
 function shop_logo_url($fallback = '/assets/img/ma-logo.png') {
-    $logo = shop_setting('shop_logo', '');
-    return $logo !== '' ? '/assets/img/' . rawurlencode($logo) : $fallback;
+    $imgDir = dirname(__DIR__) . '/assets/img';
+    $logo = trim((string) shop_setting('shop_logo', ''));
+    if ($logo !== '' && $logo !== 'ma-logo.png') {
+        $base = basename($logo);
+        if (is_file($imgDir . '/' . $base)) {
+            return '/assets/img/' . rawurlencode($base);
+        }
+    }
+    if (function_exists('ame_demo_tenant_desired_logo_filename')) {
+        $demo = ame_demo_tenant_desired_logo_filename();
+        if ($demo !== '') {
+            return '/assets/img/' . rawurlencode($demo);
+        }
+    }
+    return $fallback;
 }
 
-/** প্রিন্ট/শেয়ার মেমোর লোগোর উপর — মালিকের বানান হুবহু। */
+/** হেডার/টপ মেনু — settings লোগো; ডেমোতে সেবা লোগো (পুরনো header-logo.png নয়) */
+function shop_brand_img_url(string $fallback = '/assets/img/header-logo.png'): string
+{
+    $url = shop_logo_url($fallback);
+    $v = defined('AME_ASSET_VERSION') ? (string) AME_ASSET_VERSION : '1';
+    $sep = str_contains($url, '?') ? '&' : '?';
+    return $url . $sep . 'v=' . rawurlencode($v);
+}
+
+/** প্রিন্ট/শেয়ার মেমোর লোগোর উপর — সেটিংসে বন্ধ/এডিট। */
+function ame_memo_header_cfg(): array
+{
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+    if (function_exists('ame_memo_header_from_shop')) {
+        $cache = ame_memo_header_from_shop();
+        return $cache;
+    }
+    if (function_exists('ame_memo_header_defaults')) {
+        $cache = ame_memo_header_defaults();
+        return $cache;
+    }
+    $cache = [];
+    return $cache;
+}
+
 function ame_logo_eid_text(): string
 {
-    return "সাইয়্যিদু সাইয়্যিদিল আ'ইয়াদ শরীফ, মোবারক হো";
+    $c = ame_memo_header_cfg();
+    if (empty($c['eid_enabled'])) {
+        return '';
+    }
+    $t = trim((string)($c['eid_text'] ?? ''));
+    return $t !== '' ? $t : "সাইয়্যিদু সাইয়্যিদিল আ'ইয়াদ শরীফ, মোবারক হো";
 }
 
-/** শোরুম অফার — প্রতি আরবি মাসের ১২ তারিখের ১২% ডিসকাউন্ট (সব কাস্টমার মেমোতে একই)। */
+/** শোরুম অফার লেখা — মেমো শীর্ষ (সেটিংস)। */
 function ame_memo_showroom_offer_text(): string
 {
+    $c = ame_memo_header_cfg();
+    if (empty($c['offer_enabled'])) {
+        return '';
+    }
     if (function_exists('is_en') && is_en()) {
+        $en = trim((string)($c['offer_text_en'] ?? ''));
+        if ($en !== '') {
+            return $en;
+        }
         return '12% special discount on every product and service for 24 hours from Maghrib on the 12th of each Arabic month';
     }
-    return 'প্রতি আরবি মাসের ১২ তারিখ মাগরিব থেকে ২৪ ঘন্টা ১২% বিশেষ ডিসকাউন্ট সমস্ত পণ্য ও সেবার উপর';
+    $bn = trim((string)($c['offer_text_bn'] ?? ''));
+    return $bn !== '' ? $bn : 'প্রতি আরবি মাসের ১২ তারিখ মাগরিব থেকে ২৪ ঘন্টা ১২% বিশেষ ডিসকাউন্ট সমস্ত পণ্য ও সেবার উপর';
 }
 
 function ame_memo_showroom_offer_html(): string
 {
+    $t = ame_memo_showroom_offer_text();
+    if ($t === '') {
+        return '';
+    }
     return '<p class="ame-memo-side" role="note">'
-        . htmlspecialchars(ame_memo_showroom_offer_text(), ENT_QUOTES, 'UTF-8')
+        . htmlspecialchars($t, ENT_QUOTES, 'UTF-8')
         . '</p>';
 }
 
@@ -587,7 +692,8 @@ function shop_print_logo_tag(int $height = 56): string
     $url = shop_logo_url('/assets/img/header-logo.png');
     $alt = function_exists('shop_name') ? shop_name() : 'Aponshop';
     $safeHeight = max(32, min(96, $height));
-    $line = htmlspecialchars(ame_logo_eid_text(), ENT_QUOTES, 'UTF-8');
+    $eidRaw = ame_logo_eid_text();
+    $line = $eidRaw !== '' ? htmlspecialchars($eidRaw, ENT_QUOTES, 'UTF-8') : '';
     $img = '<img class="ame-print-logo" src="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8')
         . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8')
         . '" style="height:' . $safeHeight . 'px;width:auto;max-width:180px;object-fit:contain;display:block;margin:0 auto;">';
@@ -614,11 +720,22 @@ function shop_print_logo_tag(int $height = 56): string
             . '</style>';
     }
     $offer = function_exists('ame_memo_showroom_offer_html') ? ame_memo_showroom_offer_html() : '';
-    return $css . '<div class="ame-print-brand"><p class="ame-logo-eid">' . $line . '</p>' . $offer . $img . '</div>';
+    $eidHtml = $line !== '' ? '<p class="ame-logo-eid">' . $line . '</p>' : '';
+    return $css . '<div class="ame-print-brand">' . $eidHtml . $offer . $img . '</div>';
 }
 
-/* হোম-স্ক্রিন / PWA স্কয়ার আইকন — চওড়া shop_logo এখানে যাবে না */
+/* হোম-স্ক্রিন / PWA স্কয়ার আইকন */
 function shop_app_icon_url($size = 192) {
+    if (function_exists('ame_demo_tenant_active') && ame_demo_tenant_active()) {
+        $d = shop_logo_url('');
+        if ($d !== '' && $d !== '/assets/img/ma-logo.png') {
+            return $d;
+        }
+    }
+    $logo = trim((string) shop_setting('shop_logo', ''));
+    if ($logo !== '' && $logo !== 'ma-logo.png' && is_file(dirname(__DIR__) . '/assets/img/' . basename($logo))) {
+        return '/assets/img/' . rawurlencode(basename($logo));
+    }
     return ((int)$size >= 512) ? '/assets/img/icon-512.png' : '/assets/img/icon-192.png';
 }
 

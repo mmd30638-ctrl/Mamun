@@ -354,7 +354,9 @@ try {
     $inventory = ame_sale_prepare_items(
         $db,
         $data['cart'] ?? [],
-        $is_english
+        $is_english,
+        true,
+        (int)$customer_id
     );
 
     $subtotal = (float)$inventory['subtotal'];

@@ -127,8 +127,11 @@ if (!empty($engineer_rows) && is_array($engineer_rows)) {
         $ame_engineer_list[] = $er;
     }
 }
-if (isset($db) && $db instanceof mysqli && function_exists('ame_engineer_bill_expand_roster')) {
+if (isset($db) && $db instanceof mysqli && empty($ame_pos_roster_ready) && function_exists('ame_engineer_bill_expand_roster')) {
     $ame_engineer_list = ame_engineer_bill_expand_roster($db, $ame_engineer_list);
+}
+if (function_exists('ame_staff_duty_unique_rows')) {
+    $ame_engineer_list = ame_staff_duty_unique_rows($ame_engineer_list);
 }
 $ame_engineer_json = [];
 foreach ($ame_engineer_list as $engineer) {
@@ -136,7 +139,9 @@ foreach ($ame_engineer_list as $engineer) {
         'id' => (int)($engineer['id'] ?? 0),
         'name' => (string)($engineer['name'] ?? ''),
         'emp_code' => (string)($engineer['emp_code'] ?? ''),
+        'username' => (string)($engineer['username'] ?? $engineer['emp_code'] ?? ''),
         'employee_id' => (int)($engineer['employee_id'] ?? 0),
+        'user_id' => (int)($engineer['user_id'] ?? 0),
         'present' => !empty($engineer['present']),
         'activated_at' => (string)($engineer['activated_at'] ?? ''),
     ];
@@ -472,31 +477,440 @@ if (isset($db) && $db instanceof mysqli) {
         </div>
     <div class="ame-desk-main">
     <section class="ame-pos-card ame-pos-term-top">
-        <div class="ame-desk-price-row" id="posPriceModeBar">
-            <button
-                type="button"
-                id="priceModeToggle"
-                class="ame-pos-mode-arrow"
-                hidden
-                aria-expanded="true"
-                aria-controls="extraPriceModes"
-                title="<?php echo $escape($words['more_prices']); ?>"
-            >▸</button>
-            <div id="extraPriceModes" class="ame-pos-mode-extra is-open show">
-                <label class="ame-pos-mode" title="<?php echo $escape($words['retail_price_full']); ?>">
-                    <input type="radio" name="price_mode" value="retail" checked onchange="renderCart()">
-                    <span class="ame-pos-price-letter">K</span>
-                </label>
-                <label class="ame-pos-mode" title="<?php echo $escape($words['wholesale_price_full']); ?>">
-                    <input type="radio" name="price_mode" value="wholesale" onchange="renderCart()">
-                    <span class="ame-pos-price-letter">P</span>
-                </label>
-                <label class="ame-pos-mode" title="<?php echo $escape($words['dealer_price_full']); ?>">
-                    <input type="radio" name="price_mode" value="dealer" onchange="renderCart()">
-                    <span class="ame-pos-price-letter">D</span>
-                </label>
+        <div class="ame-pos-top-strip" id="amePosTopStrip">
+            <div class="ame-pos-type-drawer is-shut" id="amePosTypeDrawer">
+            <div class="ame-pos-type-line is-shut" id="amePosTypeLine">
+            <div class="ame-desk-price-row" id="posPriceModeBar">
+                <button
+                    type="button"
+                    id="priceModeToggle"
+                    class="ame-pos-mode-arrow"
+                    hidden
+                    aria-expanded="true"
+                    aria-controls="extraPriceModes"
+                    title="<?php echo $escape($words['more_prices']); ?>"
+                >▸</button>
+                <div id="extraPriceModes" class="ame-pos-mode-extra is-open show">
+                    <label class="ame-pos-mode" title="<?php echo $escape($words['retail_price_full']); ?>">
+                        <input type="radio" name="price_mode" value="retail" checked onchange="applyPriceModeToCart()">
+                        <span class="ame-pos-price-letter">K</span>
+                    </label>
+                    <label class="ame-pos-mode" title="<?php echo $escape($words['wholesale_price_full']); ?>">
+                        <input type="radio" name="price_mode" value="wholesale" onchange="applyPriceModeToCart()">
+                        <span class="ame-pos-price-letter">P</span>
+                    </label>
+                    <label class="ame-pos-mode" title="<?php echo $escape($words['dealer_price_full']); ?>">
+                        <input type="radio" name="price_mode" value="dealer" onchange="applyPriceModeToCart()">
+                        <span class="ame-pos-price-letter">D</span>
+                    </label>
+                </div>
             </div>
+            <div class="ame-pos-radios ame-pos-term-customer-radios ame-pos-customer-type-rail" id="posToolbarCustomerRadios">
+                <label>
+                    <input type="radio" name="cus_type_toolbar" value="Retail" checked>
+                    <?php echo $escape($words['retail_customer'] ?? ($ame_pos_english ? 'Retail customer' : 'রিটেইল ক্রেতা')); ?>
+                </label>
+                <label>
+                    <input type="radio" name="cus_type_toolbar" value="Registered">
+                    <?php echo $escape($words['registered_customer'] ?? ($ame_pos_english ? 'Registered customer' : 'নিবন্ধিত ক্রেতা')); ?>
+                </label>
+                <label>
+                    <input type="radio" name="cus_type_toolbar" value="Supplier">
+                    <?php echo $escape($words['supplier_customer'] ?? ($ame_pos_english ? 'Supplier' : 'সাপ্লায়ার')); ?>
+                </label>
+                <label class="ame-desk-vehicle" id="posVehicleBox">
+                    <input
+                        type="text"
+                        id="posVehicleNo"
+                        maxlength="40"
+                        autocomplete="off"
+                        placeholder="<?php echo $escape($words['vehicle_no']); ?>"
+                        aria-label="<?php echo $escape($words['vehicle_no']); ?>"
+                    >
+                </label>
+                <button type="button" class="ame-desk-tool ame-desk-tool-eng" id="amePosEngBtn" onclick="ameToggleFold('amePosServiceBox','ameServiceArrow')">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l2.1-2.1a4 4 0 0 1-5.6 5.6L8.5 18.5a2.1 2.1 0 0 1-3-3l5.7-5.7a4 4 0 0 1 5.6-5.6l-2.1 2.1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                    <?php echo $ame_pos_english ? 'Engineer and mechanic' : 'ইঞ্জিনিয়ার ও মেকানিক'; ?>
+                </button>
+            </div>
+            </div>
+            </div>
+        <!-- v10.98.1137: চিহ্নিত ৪টি অপশন K/P/D ও ক্রেতা-টাইপ সারির ঠিক নিচে, যিকির লেখার উপরে (ame-pos-top-strip-এর ভিতরে)। আইডি অপরিবর্তিত। -->
+        <div class="ame-pos-top-tools" id="amePosTopTools">
+            <div class="ame-pos-top-recent-sales ame-pos-top-item-wrap">
+                        <button
+                            type="button"
+                            id="amePosTermHist"
+                            class="ame-pos-term-hist ame-pos-top-item"
+                            title="<?php echo $escape($words['all_sales']); ?>"
+                            aria-haspopup="dialog"
+                            aria-controls="draftDrawer"
+                        >
+                            ⚖️ <?php echo $escape($words['all_sales']); ?>
+                        </button>
+            </div>
+            <div class="ame-pos-top-complete ame-pos-top-item-wrap">
+                    <button
+                        type="button"
+                        id="amePosRecentToggle"
+                        class="ame-pos-recent-select ame-pos-top-item"
+                        aria-expanded="false"
+                        aria-haspopup="listbox"
+                        aria-controls="amePosRecentFlyout"
+                    >
+                        <span id="amePosRecentCurrent"><?php echo $escape($words['recent_complete']); ?></span>
+                        <span class="ame-pos-recent-caret" aria-hidden="true">▾</span>
+                    </button>
+                    <div id="amePosRecentFlyout" class="ame-pos-recent-flyout" hidden role="listbox">
+                        <button type="button" id="amePosRecentDraft" class="ame-pos-recent-option" role="option">
+                            <?php echo $escape($words['recent_draft']); ?>
+                        </button>
+                        <button type="button" id="amePosRecentComplete" class="ame-pos-recent-option is-active" role="option">
+                            <?php echo $escape($words['recent_complete']); ?>
+                        </button>
+                    </div>
+            </div>
+                        <button
+                            type="button"
+                            id="amePosDraftComplete"
+                            class="ame-pos-draft-icon ame-pos-draft-complete ame-pos-row-item ame-pos-top-item"
+                            title="<?php echo $escape($words['draft_complete']); ?>"
+                            aria-label="<?php echo $escape($words['draft_complete']); ?>"
+                        >✅</button>
+                    <button
+                        type="button"
+                        id="amePosCashPaid"
+                        class="ame-pos-cash-paid ame-pos-row-item ame-pos-top-item"
+                        title="<?php echo $escape($ame_pos_english
+                            ? 'Pay the full amount in cash, complete the memo, and open share'
+                            : 'পুরো টাকা ক্যাশে নিয়ে মেমো সম্পন্ন করুন ও শেয়ার খুলুন'); ?>"
+                    ><?php echo $escape($words['pay_cash']); ?></button>
         </div>
+        </div>
+        <style id="amePosTopTools1119">
+/* v10.98.1119 — বিক্রয় (POS) পেজ: চিহ্নিত ৪টি অপশন উপরের এক সারিতে, নিচে ✅ + ক্যাশ + গাড়ির নম্বর + ইঞ্জিনিয়ার এক সারিতে।
+   শুধু লেআউট — কোনো আইডি/JS/হিসাব বদলায়নি। সব POS CSS-এর শেষে লোড হয় (footer.php)।
+   সব ডিভাইসে (ফোন, মোবাইল Chrome ডেস্কটপ মোড, ট্যাব, ল্যাপটপ, পিসি) একই এক-সারি নকশা। */
+
+/* ───── উপরের সারি: নতুন ক্রেতা যোগ | সাম্প্রতিক বিক্রয় | কমপ্লিট | নতুন পণ্য যোগ ───── */
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  gap: 8px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  margin: 6px 0 8px !important;
+  padding: 0 !important;
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  float: none !important;
+  grid-column: 1 / -1 !important;
+  order: 0 !important;
+  overflow: visible !important;
+  z-index: 30 !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools > .ame-pos-top-item-wrap {
+  display: flex !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools > .ame-pos-top-item { flex: 1 1 0 !important; width: auto !important; }
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools #openQuickCustomer,
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools #amePosTermHist,
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools #amePosRecentToggle,
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools button.ame-desk-tool-add {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  box-sizing: border-box !important;
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  margin: 0 !important;
+  padding: 0 8px !important;
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  float: none !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  border-radius: 10px !important;
+  border: 1.5px solid #c7d2e5 !important;
+  background: #ffffff !important;
+  color: #0b3d91 !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools #openQuickCustomer,
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools button.ame-desk-tool-add {
+  background: #efe4cf !important;
+  border-color: #d4c4a8 !important;
+  color: #3b2a14 !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools .ame-pos-top-item-wrap > .ame-pos-top-item {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools > #openQuickCustomer,
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools > button.ame-desk-tool-add { flex: 1 1 0 !important; width: auto !important; }
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools > .ame-pos-top-item-wrap > #amePosTermHist,
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools > .ame-pos-top-item-wrap > #amePosRecentToggle { flex: 1 1 auto !important; width: 100% !important; }
+/* কমপ্লিট বাটনের ভেতরের লেখা + তীর */
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools #amePosRecentCurrent {
+  display: inline !important;
+  position: static !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools .ame-pos-recent-caret {
+  display: inline !important;
+  position: static !important;
+  flex: 0 0 auto !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools .ame-desk-tool svg {
+  width: 16px !important;
+  height: 16px !important;
+  flex: 0 0 auto !important;
+}
+/* কমপ্লিট ড্রপডাউন: বাটনের ঠিক নিচে, অন্য কিছু ঢাকবে না */
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools .ame-pos-recent-flyout {
+  position: absolute !important;
+  top: calc(100% + 4px) !important;
+  left: 0 !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 100% !important;
+  min-width: 150px !important;
+  z-index: 400010 !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools .ame-pos-recent-flyout[hidden] {
+  display: none !important;
+}
+
+/* ───── নিচের একক সারি: ✅ | ক্যাশ | গাড়ির নম্বর | ইঞ্জিনিয়ার ও মেরামত ───── */
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-head:has(.ame-pos-row-item) {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  height: auto !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  box-sizing: border-box !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-head:has(.ame-pos-row-item) > strong {
+  display: none !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  gap: 8px !important;
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > *:not(.ame-desk-tool-designer) {
+  box-sizing: border-box !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  margin: 0 !important;
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  float: none !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+  font-size: 14px !important;
+  line-height: 1.15 !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > #amePosDraftComplete {
+  flex: 0 0 52px !important;
+  width: 52px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > button#amePosDraftComplete {
+  background: #ecfdf5 !important; border: 1.5px solid #34d399 !important; border-radius: 10px !important; font-size: 20px !important; box-shadow: none !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > button#amePosCashPaid {
+  background: #0b3d91 !important; color: #fff !important; border: 1.5px solid #0b3d91 !important; border-radius: 10px !important; font-weight: 800 !important; box-shadow: none !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > #amePosCashPaid {
+  flex: 0 0 88px !important;
+  width: 88px !important;
+  padding: 0 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > .ame-desk-vehicle {
+  flex: 1.2 1 0 !important;
+  width: auto !important;
+  display: flex !important;
+  align-items: stretch !important;
+  padding: 0 !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > .ame-desk-vehicle input {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  font-size: 14px !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > .ame-desk-tool:not(.ame-desk-tool-designer) {
+  flex: 1.3 1 0 !important;
+  width: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  padding: 0 8px !important;
+}
+
+/* ফাঁকা হয়ে যাওয়া সারি/বাড়তি জায়গা বাদ */
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-search-subline:not(:has(*)) { display: none !important; }
+
+/* ছোট স্ক্রিনে এক সারি ঠিক রেখে লেখা ছোট ও দুই লাইনে ভাঙা */
+@media (max-width: 560px) {
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools { gap: 4px !important; }
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools .ame-pos-top-item {
+    font-size: 11px !important;
+    padding: 0 3px !important;
+    gap: 3px !important;
+    white-space: normal !important;
+    height: 46px !important;
+  }
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools .ame-desk-tool svg { display: none !important; }
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) { gap: 4px !important; }
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > *:not(.ame-desk-tool-designer) { font-size: 11px !important; }
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > #amePosDraftComplete { flex-basis: 40px !important; width: 40px !important; }
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > button#amePosDraftComplete {
+  background: #ecfdf5 !important; border: 1.5px solid #34d399 !important; border-radius: 10px !important; font-size: 20px !important; box-shadow: none !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > button#amePosCashPaid {
+  background: #0b3d91 !important; color: #fff !important; border: 1.5px solid #0b3d91 !important; border-radius: 10px !important; font-weight: 800 !important; box-shadow: none !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > #amePosCashPaid { flex-basis: 56px !important; width: 56px !important; padding: 0 2px !important; }
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > .ame-desk-tool:not(.ame-desk-tool-designer) svg { display: none !important; }
+}
+
+/* ক্যাশ বাটনের লেখা সাদা, ছোট লেখাগুলোর সাইজ একই */
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > button#amePosCashPaid,
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > button#amePosCashPaid * { color: #ffffff !important; }
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > label#posVehicleBox input#posVehicleNo { font-size: 14px !important; text-align: center !important; }
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > label#posVehicleBox { max-width: none !important; }
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools button#amePosTermHist { font-size: 14px !important; }
+@media (max-width: 560px) {
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools button#amePosTermHist { font-size: 11px !important; }
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > label#posVehicleBox input#posVehicleNo { font-size: 11px !important; }
+}
+
+/* লেআউট-ডিজাইন লিংক আগে থেকেই POS-এ লুকানো (sale-charge-popups.css, page-layout-global.css) — সারিতে জায়গা না নিতে একই লুকানো রাখা */
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > a.ame-desk-tool-designer { display: none !important; }
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > label#posVehicleBox input#posVehicleNo {
+  width: 100% !important; max-width: none !important; min-width: 0 !important; height: 100% !important; box-sizing: border-box !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-desk-table-actions:has(.ame-pos-row-item) > button#amePosCashPaid { -webkit-text-fill-color: #ffffff !important; }
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools button#amePosRecentToggle,
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools button#amePosRecentToggle span { font-size: 14px !important; line-height: 1.15 !important; }
+@media (max-width: 560px) {
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools button#amePosRecentToggle,
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk #amePosTopTools button#amePosRecentToggle span { font-size: 11px !important; }
+}
+
+
+/* ───── v10.98.1137: ৪টি অপশন যিকির লাইনের উপরে (strip-এর ভিতরে, পুরো প্রস্থে) ───── */
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-top-strip .ame-desk-price-row { order: 1 !important; }
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-top-strip #posToolbarCustomerRadios { order: 2 !important; }
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-top-strip #amePosTopTools {
+  order: 3 !important;
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-top-strip .ame-pos-top-zikir { order: 4 !important; }
+@media (max-width: 720px) {
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-top-strip {
+    display: flex !important;
+    flex-wrap: wrap !important;
+  }
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-type-line {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+  }
+  html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-top-strip #amePosTopTools {
+    grid-area: tools !important;
+    grid-column: auto !important;
+  }
+}
+
+
+/* ───── v10.98.1138: পণ্য চার্জ (সার্চ) বক্স ↔ অপশন সারি অদলবদল ───── */
+/* অপশন সারি (✅ | ক্যাশ | গাড়ির নম্বর | ইঞ্জিনিয়ার) এখন term-bar-এর শুরুতে, ক্রেতার বক্সের উপরে */
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-term-bar > .ame-desk-table-head {
+  order: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+/* সার্চ বক্স এখন কার্ট কার্ডের ভিতরে, টেবিলের উপরে — পুরো প্রস্থ, ফাঁক ঠিক */
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-term-cart > .ame-pos-term-search {
+  order: 0 !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 0 8px !important;
+  box-sizing: border-box !important;
+}
+html body.ame-sales-pro.ame-sale-pro.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-term-cart:has(#search-res:not(:empty)) {
+  overflow: visible !important;
+}
+
+        </style>
         <?php if ($ame_pos_title_line !== ''): ?>
         <div
             class="ame-pos-title-line<?php echo $ame_pos_title_can_edit ? ' is-editable' : ''; ?>"
@@ -514,25 +928,30 @@ if (isset($db) && $db instanceof mysqli) {
         <div class="ame-phase"><?php echo $escape($words['phase_find']); ?></div>
         <div class="ame-pos-term-bar">
             <input type="hidden" id="amePosSaleMode" value="complete">
-            <div class="ame-pos-term-controls">
-                <div class="ame-desk-card-head"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 19c1.5-3 3.8-4.5 7-4.5S17.5 16 19 19" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span><?php echo $ame_pos_english ? 'Customer / Supplier' : 'ক্রেতা / সাপ্লায়ার'; ?></span></div>
-                <div class="ame-pos-term-radios">
-                    <div class="ame-pos-radios ame-pos-term-customer-radios" id="posToolbarCustomerRadios">
-                        <label>
-                            <input type="radio" name="cus_type_toolbar" value="Retail" checked>
-                            <?php echo $escape($words['retail_customer'] ?? ($ame_pos_english ? 'Retail customer' : 'রিটেইল ক্রেতা')); ?>
-                        </label>
-                        <label>
-                            <input type="radio" name="cus_type_toolbar" value="Registered">
-                            <?php echo $escape($words['registered_customer'] ?? ($ame_pos_english ? 'Registered customer' : 'নিবন্ধিত ক্রেতা')); ?>
-                        </label>
-                        <label>
-                            <input type="radio" name="cus_type_toolbar" value="Supplier">
-                            <?php echo $escape($words['supplier_customer'] ?? ($ame_pos_english ? 'Supplier' : 'সাপ্লায়ার')); ?>
-                        </label>
+            <div class="ame-pos-charge-pair" id="amePosChargePair">
+            <div class="ame-pos-term-search ame-pos-charge-col" id="amePosProductCharge">
+                <h2 class="ame-pos-term-title ame-sale-brand" hidden>
+                    <img src="<?php echo htmlspecialchars(function_exists('shop_brand_img_url') ? shop_brand_img_url() : '/assets/img/header-logo.png', ENT_QUOTES, 'UTF-8'); ?>" alt="">
+                    <strong><?php echo $escape(function_exists('shop_name') ? shop_name() : ''); ?></strong>
+                </h2>
+                <div class="ame-pos-search">
+                    <input
+                        type="search"
+                        id="p-search"
+                        class="ame-pos-input"
+                        placeholder="<?php echo $escape($words['search_label']); ?>"
+                        autocomplete="off"
+                    >
+                    <div id="ameProductSearchModal" class="ame-pos-modal-panel" role="dialog" aria-modal="true" aria-labelledby="ameProductSearchTitle">
+                        <div class="ame-pos-modal-bar">
+                            <strong id="ameProductSearchTitle"><?php echo $ame_pos_english ? 'Find product' : 'পণ্য খুঁজে বের করুন'; ?></strong>
+                            <button type="button" class="ame-pos-modal-x" data-ame-close="product" aria-label="<?php echo $ame_pos_english ? 'Close' : 'বন্ধ'; ?>">×</button>
+                        </div>
+                        <div id="search-res"></div>
                     </div>
                 </div>
-
+            </div>
+            <div class="ame-pos-term-controls ame-pos-charge-col" id="amePosCustomerCharge">
                 <div
                     class="pos-customer-picker pos-info-picker"
                     id="posCustomerBox"
@@ -550,8 +969,8 @@ if (isset($db) && $db instanceof mysqli) {
                         enterkeyhint="search"
                         aria-autocomplete="list"
                         aria-controls="posCustomerSearchList"
-                        placeholder="<?php echo $escape($words['customer_info']); ?>"
-                        data-ph-retail="<?php echo $escape($words['customer_info']); ?>"
+                        placeholder="<?php echo $escape($ame_pos_english ? 'Customer and supplier details' : 'ক্রেতা ও সাপ্লায়ারের তথ্য'); ?>"
+                        data-ph-retail="<?php echo $escape($ame_pos_english ? 'Customer and supplier details' : 'ক্রেতা ও সাপ্লায়ারের তথ্য'); ?>"
                         data-ph-search="<?php echo $escape($customer_words['search_ph']); ?>"
                         data-ph-supplier="<?php echo $escape($words['supplier_search_ph'] ?? ($ame_pos_english ? 'Supplier name, number or mobile' : 'সাপ্লায়ারের নাম, নাম্বার বা মোবাইল')); ?>"
                     >
@@ -569,98 +988,7 @@ if (isset($db) && $db instanceof mysqli) {
                         <ul id="posCustomerSearchList" class="pos-customer-suggest" hidden></ul>
                     </div>
                 </div>
-
             </div>
-
-            <div class="ame-pos-term-actions">
-                <div class="ame-pos-recent-wrap">
-                    <section class="ame-desk-box ame-pos-hist-box">
-                        <button
-                            type="button"
-                            id="amePosTermHist"
-                            class="ame-pos-term-hist"
-                            title="<?php echo $escape($words['all_sales']); ?>"
-                            aria-haspopup="dialog"
-                            aria-controls="draftDrawer"
-                        >
-                            ⚖️ <?php echo $escape($words['all_sales']); ?>
-                        </button>
-                    </section>
-                    <div class="ame-pos-term-action-row">
-                        <button
-                            type="button"
-                            id="amePosDraftComplete"
-                            class="ame-pos-draft-icon ame-pos-draft-complete"
-                            title="<?php echo $escape($words['draft_complete']); ?>"
-                            aria-label="<?php echo $escape($words['draft_complete']); ?>"
-                        >✅</button>
-                    </div>
-                    <div class="ame-pos-complete-row">
-                    <button
-                        type="button"
-                        id="amePosCashPaid"
-                        class="ame-pos-cash-paid"
-                        title="<?php echo $escape($ame_pos_english
-                            ? 'Pay the full amount in cash, complete the memo, and open share'
-                            : 'পুরো টাকা ক্যাশে নিয়ে মেমো সম্পন্ন করুন ও শেয়ার খুলুন'); ?>"
-                    ><?php echo $escape($words['pay_cash']); ?></button>
-                    <button
-                        type="button"
-                        id="amePosRecentToggle"
-                        class="ame-pos-recent-select"
-                        aria-expanded="false"
-                        aria-haspopup="listbox"
-                        aria-controls="amePosRecentFlyout"
-                    >
-                        <span id="amePosRecentCurrent"><?php echo $escape($words['recent_complete']); ?></span>
-                        <span class="ame-pos-recent-caret" aria-hidden="true">▾</span>
-                    </button>
-                    </div>
-                    <div id="amePosRecentFlyout" class="ame-pos-recent-flyout" hidden role="listbox">
-                        <button type="button" id="amePosRecentDraft" class="ame-pos-recent-option" role="option">
-                            <?php echo $escape($words['recent_draft']); ?>
-                        </button>
-                        <button type="button" id="amePosRecentComplete" class="ame-pos-recent-option is-active" role="option">
-                            <?php echo $escape($words['recent_complete']); ?>
-                        </button>
-                    </div>
-                </div>
-            </div>
-            <div class="ame-pos-term-search">
-                <h2 class="ame-pos-term-title ame-sale-brand">
-                    <img src="/assets/img/header-logo.png?v=<?php echo htmlspecialchars((string)(defined('AME_ASSET_VERSION') ? AME_ASSET_VERSION : '1'), ENT_QUOTES, 'UTF-8'); ?>" alt="">
-                    <strong><?php echo $escape(function_exists('shop_name') ? shop_name() : ''); ?></strong>
-                </h2>
-                <p class="ame-search-zikir">(পাস -আনফাস যিকির হচ্ছে কি?)</p>
-                <div class="ame-pos-search">
-                    <input
-                        type="search"
-                        id="p-search"
-                        class="ame-pos-input"
-                        placeholder="<?php echo $escape($words['search_label']); ?>"
-                        autocomplete="off"
-                    >
-                    <div id="ameProductSearchModal" class="ame-pos-modal-panel" role="dialog" aria-modal="true" aria-labelledby="ameProductSearchTitle">
-                        <div class="ame-pos-modal-bar">
-                            <strong id="ameProductSearchTitle"><?php echo $ame_pos_english ? 'Find product' : 'পণ্য খুঁজে বের করুন'; ?></strong>
-                            <button type="button" class="ame-pos-modal-x" data-ame-close="product" aria-label="<?php echo $ame_pos_english ? 'Close' : 'বন্ধ'; ?>">×</button>
-                        </div>
-                        <div id="search-res"></div>
-                    </div>
-                </div>
-                <div class="ame-pos-search-subline">
-                    <button
-                        type="button"
-                        id="openQuickCustomer"
-                        class="pos-customer-add ame-pos-quick-cust-btn"
-                        title="<?php echo $escape($customer_words['add']); ?>"
-                    >
-                        ➕ <?php echo $escape($customer_words['add']); ?>
-                    </button>
-                    <p class="ame-pos-finder-link">
-                        <a href="/modules/workshop/parts_finder.php"><?php echo $escape($words['finder_hint']); ?></a>
-                    </p>
-                </div>
             </div>
         </div>
 
@@ -668,33 +996,6 @@ if (isset($db) && $db instanceof mysqli) {
     </section>
 
     <section class="ame-pos-card ame-pos-term-cart">
-        <div class="ame-desk-table-head">
-            <strong><?php echo $ame_pos_english ? 'Product list' : 'পণ্য তালিকা'; ?></strong>
-            <div class="ame-desk-table-actions">
-                <label class="ame-desk-vehicle" id="posVehicleBox">
-                    <input
-                        type="text"
-                        id="posVehicleNo"
-                        maxlength="40"
-                        autocomplete="off"
-                        placeholder="<?php echo $escape($words['vehicle_no']); ?>"
-                        aria-label="<?php echo $escape($words['vehicle_no']); ?>"
-                    >
-                </label>
-                <button type="button" class="ame-desk-tool ame-desk-tool-eng" onclick="ameToggleFold('amePosServiceBox','ameServiceArrow')">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l2.1-2.1a4 4 0 0 1-5.6 5.6L8.5 18.5a2.1 2.1 0 0 1-3-3l5.7-5.7a4 4 0 0 1 5.6-5.6l-2.1 2.1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                    <?php echo $ame_pos_english ? 'Engineer and repair' : 'ইঞ্জিনিয়ার ও মেরামত'; ?>
-                </button>
-                <button type="button" class="ame-desk-tool ame-desk-tool-add" onclick="ameToggleCustomItemBox()">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                    <?php echo $ame_pos_english ? '+ Add product' : '+ নতুন পণ্য যোগ করুন'; ?>
-                </button>
-                <a href="/modules/sales/layout_designer.php" class="ame-desk-tool ame-desk-tool-designer" style="background:#fef08a;color:#854d0e;border:1.5px solid #eab308;font-weight:800;text-decoration:none;" title="বিক্রয় পেজ লেআউট ও বক্স এডিটর (ড্র্যাগ & ড্রপ)">
-                    <svg viewBox="0 0 24 24" aria-hidden="true" style="stroke:#854d0e;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-                    <?php echo $ame_pos_english ? '📐 Design Layout' : '📐 লেআউট ডিজাইন'; ?>
-                </a>
-            </div>
-        </div>
         <div class="ame-pos-table-wrap" id="amePosCartTableWrap" role="region" aria-label="<?php echo $escape($ame_pos_english ? 'Product cart lines' : 'বিক্রয় কার্টের পণ্য তালিকা'); ?>">
             <table class="table-pos">
                 <colgroup>
@@ -1033,8 +1334,11 @@ function ameClosePosLayer(kind) {
             }
             if (priceMode) {
                 event.preventDefault();
+                if (window.ameCustomerForceWholesale && priceMode !== 'wholesale') {
+                    return;
+                }
                 var priceRadio = document.querySelector('input[name="price_mode"][value="' + priceMode + '"]');
-                if (priceRadio) {
+                if (priceRadio && !priceRadio.disabled) {
                     priceRadio.checked = true;
                     priceRadio.dispatchEvent(new Event('change', { bubbles: true }));
                     if (typeof window.renderCart === 'function') {
@@ -1172,24 +1476,76 @@ function ameAddCustomItem() {
         : 'প্রতিটি ইঞ্জিনিয়ার বিলে ইঞ্জিনিয়ার এবং টাকা দিন। পণ্য ছাড়াও এই বিল যাবে।';
     var dutyTitle = isEnglish ? 'Not Active today' : 'আজকের জন্য Active করা হয়নি';
     var dutyText = isEnglish
-        ? 'This worker or service engineer is not Active for today. Tap the green icon in the header and activate them first.'
-        : 'এই কর্মী বা সার্ভিস ইঞ্জিনিয়ার আজকের জন্য Active করা হয়নি। উপরে হেডারের 🟢 আইকন থেকে Active করুন।';
-    var dutyGo = isEnglish ? 'Activate from header' : 'হেডার থেকে Active করুন';
+        ? 'This worker or service engineer is not Active for today. Open the staff icon in the header and activate them first.'
+        : 'এই কর্মী বা সার্ভিস ইঞ্জিনিয়ার আজকের জন্য Active করা হয়নি। উপরে হেডারের কর্মী আইকন থেকে Active করুন।';
+    var dutyGo = isEnglish ? 'Open staff icon' : 'কর্মী আইকন খুলুন';
     var incompleteTitle = isEnglish ? 'Bill is not complete' : 'বিল সম্পূর্ণ নয়';
     var engineerList = <?php echo json_encode($ame_engineer_json, JSON_UNESCAPED_UNICODE); ?> || [];
     var workDescriptions = <?php echo json_encode($ame_work_descriptions, JSON_UNESCAPED_UNICODE); ?> || [];
     var noMatchText = isEnglish ? 'No worker found.' : 'কর্মী পাওয়া যায়নি।';
     var idLabel = isEnglish ? 'ID' : 'আইডি';
     var presentLabel = isEnglish ? 'Active today' : 'আজ উপস্থিত';
-    var absentLabel = isEnglish ? 'Activate from the header icon' : 'হেডারের 🟢 থেকে Active করুন';
+    var absentLabel = isEnglish ? 'Activate from the staff icon' : 'হেডারের কর্মী আইকন থেকে Active করুন';
+
+    function matchEngineerItem(item, d) {
+        if (!item || !d) return false;
+        var engId = Number(d.id || d.engineer_id || 0);
+        var empId = Number(d.employee_id || 0);
+        var userId = Number(d.user_id || 0);
+        if (engId > 0 && Number(item.id) === engId) return true;
+        if (empId > 0 && Number(item.employee_id) === empId) return true;
+        if (userId > 0 && Number(item.user_id) === userId) return true;
+        return false;
+    }
+
+    function applyDutyToList(d, on) {
+        var found = false;
+        var engId = Number((d && (d.engineer_id || d.id)) || 0);
+        var empId = Number((d && d.employee_id) || 0);
+        var userId = Number((d && d.user_id) || 0);
+        engineerList.forEach(function (item) {
+            if (!matchEngineerItem(item, d)) return;
+            found = true;
+            item.present = !!on;
+            if (engId > 0) item.id = engId;
+            if (empId > 0) item.employee_id = empId;
+            if (userId > 0) item.user_id = userId;
+            if (on && d.activated_at) item.activated_at = d.activated_at;
+        });
+        if (!found && on && (engId > 0 || empId > 0 || userId > 0)) {
+            engineerList.push({
+                id: engId,
+                name: String((d && d.name) || ''),
+                emp_code: '',
+                employee_id: empId,
+                user_id: userId,
+                present: true,
+                activated_at: String((d && d.activated_at) || '')
+            });
+        }
+    }
 
     function markEngineerPresent(id, activatedAt) {
-        engineerList.forEach(function (item) {
-            if (Number(item.id) === Number(id) || Number(item.employee_id) === Number(id)) {
-                item.present = true;
-                if (activatedAt) item.activated_at = activatedAt;
-            }
+        applyDutyToList({ id: id, engineer_id: id, activated_at: activatedAt }, true);
+    }
+
+    function csrfDutyToken() {
+        return (typeof window.AME_CSRF_TOKEN === 'string') ? window.AME_CSRF_TOKEN : '';
+    }
+
+    function postDuty(url, fields) {
+        var body = new FormData();
+        var csrf = csrfDutyToken();
+        body.append('csrf_token', csrf);
+        Object.keys(fields || {}).forEach(function (key) {
+            body.append(key, String(fields[key] == null ? '' : fields[key]));
         });
+        return fetch(url, {
+            method: 'POST',
+            body: body,
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf }
+        }).then(function (r) { return r.json().catch(function () { return { ok: false, err: '' }; }); });
     }
 
     function openHeaderDuty() {
@@ -1242,7 +1598,7 @@ function ameAddCustomItem() {
         if (who !== '') {
             text = (isEnglish
                 ? (who + ' is not Active for today. Tap the green icon in the header and activate them.')
-                : (who + ' আজকের জন্য Active করা হয়নি। উপরে হেডারের 🟢 আইকন থেকে Active করুন।'));
+                : (who + ' আজকের জন্য Active করা হয়নি। উপরে হেডারের কর্মী আইকন থেকে Active করুন।'));
         }
         showServiceNotice('duty', dutyTitle, text, dutyGo);
     }
@@ -1272,9 +1628,11 @@ function ameAddCustomItem() {
     };
 
     document.addEventListener('ame-staff-woke', function (ev) {
-        var d = ev.detail || {};
-        markEngineerPresent(d.id || d.employee_id || 0, d.activated_at || '');
+        applyDutyToList(ev.detail || {}, true);
         hideServiceNotice();
+    });
+    document.addEventListener('ame-staff-slept', function (ev) {
+        applyDutyToList(ev.detail || {}, false);
     });
 
     if (!list || !tpl) {
@@ -1305,12 +1663,17 @@ function ameAddCustomItem() {
         return String(item.id || '');
     }
 
+    function onDutyEngineers() {
+        return engineerList.filter(function (item) { return !!item.present && Number(item.id || 0) > 0; });
+    }
+
     function filterEngineers(query) {
+        var pool = onDutyEngineers();
         var q = String(query || '').trim().toLowerCase();
         if (q === '') {
-            return engineerList.slice(0, 24);
+            return pool.slice(0, 80);
         }
-        return engineerList.filter(function (item) {
+        return pool.filter(function (item) {
             var name = String(item.name || '').toLowerCase();
             var code = String(item.emp_code || '').toLowerCase();
             var id = String(item.id || '');
@@ -1319,7 +1682,7 @@ function ameAddCustomItem() {
                 || code.indexOf(q) !== -1
                 || id === q
                 || employeeId === q;
-        }).slice(0, 24);
+        }).slice(0, 80);
     }
 
     function closeEngResults(wrap) {
@@ -1359,7 +1722,7 @@ function ameAddCustomItem() {
                 meta.push(idLabel + ': ' + item.emp_code);
             }
             meta.push('#' + item.id);
-            meta.push(item.present ? presentLabel : absentLabel);
+            meta.push(presentLabel);
             var small = document.createElement('small');
             small.textContent = meta.join(' • ');
             btn.appendChild(small);
@@ -1367,26 +1730,18 @@ function ameAddCustomItem() {
                 event.preventDefault();
                 selectEngineer(wrap, item);
             });
-            var wake = document.createElement('button');
-            wake.type = 'button';
-            wake.className = 'ame-duty-wake';
-            wake.textContent = item.present ? '🟢' : '⚪';
-            wake.title = item.present ? presentLabel : absentLabel;
-            wake.addEventListener('mousedown', function (event) {
-                event.preventDefault();
-                event.stopPropagation();
-                if (!item.present) {
-                    openHeaderDuty();
-                }
-            });
             row.appendChild(btn);
-            row.appendChild(wake);
             box.appendChild(row);
         });
         box.classList.add('is-open');
     }
 
     function selectEngineer(wrap, item) {
+        if (!item || !item.present) {
+            showDutyNotice(item && item.name);
+            openHeaderDuty();
+            return;
+        }
         var hidden = wrap.querySelector('.ame-svc-eng');
         var input = wrap.querySelector('.ame-svc-eng-q');
         if (hidden) {
@@ -1587,7 +1942,7 @@ function ameAddCustomItem() {
 
     function keepCompleteBillOnCart(row) {
         var state = rowState(row);
-        if (!state.complete) {
+        if (!state.complete || !state.present) {
             return;
         }
         markRowInCart(row, state);
@@ -1629,6 +1984,12 @@ function ameAddCustomItem() {
                 return;
             }
             if (!state.complete) {
+                incomplete = true;
+                return;
+            }
+            if (!state.present) {
+                showDutyNotice(state.item && state.item.name);
+                openHeaderDuty();
                 incomplete = true;
                 return;
             }

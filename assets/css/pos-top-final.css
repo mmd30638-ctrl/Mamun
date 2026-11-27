@@ -1,0 +1,298 @@
+/* POS top row + full-width layout (loaded last). Scoped to the POS page only. */
+html body.ame-pos-terminal-page #main-content > .ame-page-nav {
+  display: grid !important;
+  grid-template-columns: auto auto minmax(0, 1fr) auto !important;
+  grid-template-areas: "b t z h" !important;
+  align-items: center !important;
+  gap: 6px !important;
+  box-sizing: border-box !important;
+  min-height: 56px !important;
+  padding: 8px 10px !important;
+}
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-zikir,
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-top-zikir,
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-search-zikir {
+  grid-area: z !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 44px !important;
+  margin: 0 !important;
+  padding: 4px 8px !important;
+  overflow: hidden !important;
+  font-size: clamp(18px, 4.6vw, 30px) !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  letter-spacing: 0.02em !important;
+  white-space: nowrap !important;
+  text-align: center !important;
+  background: transparent !important;
+}
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-page-nav__title { display: none !important; }
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-page-nav__back { grid-area: b; min-height: 38px; }
+html body.ame-pos-terminal-page #main-content > .ame-page-nav #amePosTypeToggle { grid-area: t; }
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-page-nav__home { grid-area: h; min-height: 38px; }
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-radios {
+  grid-area: r;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-radios label {
+  position: relative;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 38px;
+  margin: 0 !important;
+  padding: 6px 8px !important;
+  border: 1px solid #c9d4e3 !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+  color: #0b2a5b !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-radios label input {
+  position: absolute !important;
+  opacity: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+}
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-radios label.is-on,
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-radios label:has(input:checked) {
+  background: #003f8f !important;
+  border-color: #003f8f !important;
+  color: #ffffff !important;
+}
+@media (max-width: 520px) {
+  html body.ame-pos-terminal-page #main-content > .ame-page-nav {
+    grid-template-columns: auto auto minmax(0, 1fr) auto !important;
+    grid-template-areas: "b t z h" !important;
+  }
+  html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-zikir,
+  html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-top-zikir,
+  html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-search-zikir {
+    font-size: clamp(16px, 4.2vw, 22px) !important;
+    white-space: normal !important;
+  }
+}
+
+
+/* K / P / D price modes in the top row. */
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-price {
+  grid-area: k;
+  display: flex !important;
+  align-items: center !important;
+  justify-self: center;
+  position: static !important;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+html body.ame-pos-terminal-page #main-content > .ame-page-nav #priceModeToggle { display: none !important; }
+html body.ame-pos-terminal-page #main-content > .ame-page-nav #extraPriceModes,
+html body.ame-pos-terminal-page #main-content > .ame-page-nav #extraPriceModes[hidden] {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  position: static !important;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-price .ame-pos-mode {
+  position: relative;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid #c9d4e3 !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+  color: #0b2a5b !important;
+  cursor: pointer;
+}
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-price .ame-pos-mode span {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  line-height: 1;
+}
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-price .ame-pos-mode input {
+  position: absolute !important;
+  opacity: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+}
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-price .ame-pos-mode.is-on,
+html body.ame-pos-terminal-page #main-content > .ame-page-nav .ame-pos-nav-price .ame-pos-mode:has(input:checked) {
+  background: #003f8f !important;
+  border-color: #003f8f !important;
+  color: #ffffff !important;
+}
+
+/* Full-width: search, customer info, action buttons, cart. */
+html body.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-term-bar,
+html body.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-term-controls,
+html body.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-term-search,
+html body.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-term-actions,
+html body.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-recent-wrap,
+html body.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-complete-row,
+html body.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-term-action-row,
+html body.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-hist-box,
+html body.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-search,
+html body.ame-pos-terminal-page #main-content .ame-sale-desk #posCustomerBox {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+html body.ame-pos-terminal-page #main-content .ame-sale-desk .ame-pos-term-bar {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+}
+
+/* ===== Two action rows: row 1 = 4 items, row 2 = 3 items (4 if designer link shows). ===== */
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-pos-recent-wrap {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  align-items: stretch !important;
+  position: relative !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-pos-recent-wrap > .ame-pos-term-action-row,
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-pos-recent-wrap > .ame-pos-complete-row {
+  display: contents !important;
+}
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-pos-recent-wrap > .ame-pos-hist-box {
+  grid-column: 1 / -1 !important;
+  order: 0 !important;
+  margin: 0 !important;
+}
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-pos-recent-wrap > .ame-pos-recent-flyout {
+  grid-column: 1 / -1 !important;
+  order: 9 !important;
+}
+html body.ame-pos-terminal-page:not(#_) #main-content #openQuickCustomer { order: 1 !important; }
+html body.ame-pos-terminal-page:not(#_) #main-content #amePosDraftComplete { order: 2 !important; }
+html body.ame-pos-terminal-page:not(#_) #main-content #amePosCashPaid { order: 3 !important; }
+html body.ame-pos-terminal-page:not(#_) #main-content #amePosRecentToggle { order: 4 !important; }
+
+html body.ame-pos-terminal-page:not(#_) #main-content #openQuickCustomer,
+html body.ame-pos-terminal-page:not(#_) #main-content #amePosDraftComplete,
+html body.ame-pos-terminal-page:not(#_) #main-content #amePosCashPaid,
+html body.ame-pos-terminal-page:not(#_) #main-content #amePosRecentToggle,
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-desk-table-actions > * {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  max-height: 44px !important;
+  margin: 0 !important;
+  padding: 0 8px !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-desk-table-head {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+}
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-desk-table-actions {
+  display: grid !important;
+  grid-auto-flow: column !important;
+  grid-auto-columns: minmax(0, 1fr) !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-desk-table-actions svg {
+  width: 16px !important;
+  height: 16px !important;
+  flex: 0 0 auto !important;
+}
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-desk-table-actions .ame-desk-vehicle {
+  border: 1px solid #c9d4e3 !important;
+  background: #ffffff !important;
+  padding: 0 !important;
+}
+html body.ame-pos-terminal-page:not(#_) #main-content .ame-desk-table-actions .ame-desk-vehicle input {
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 8px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-align: center !important;
+  font-size: 13px !important;
+  box-sizing: border-box !important;
+}
+@media (max-width: 520px) {
+  html body.ame-pos-terminal-page:not(#_) #main-content #openQuickCustomer,
+  html body.ame-pos-terminal-page:not(#_) #main-content #amePosDraftComplete,
+  html body.ame-pos-terminal-page:not(#_) #main-content #amePosCashPaid,
+  html body.ame-pos-terminal-page:not(#_) #main-content #amePosRecentToggle,
+  html body.ame-pos-terminal-page:not(#_) #main-content .ame-desk-table-actions > * {
+    font-size: 11px !important;
+    white-space: normal !important;
+    line-height: 1.15 !important;
+    padding: 0 4px !important;
+  }
+}
