@@ -81,7 +81,9 @@ if (session_status() === PHP_SESSION_NONE) {
     $is_https = ame_is_https();
     $cookie_path = '/';
     $session_name = 'PHPSESSID';
-    if (function_exists('ame_is_staging_app') && ame_is_staging_app()) {
+    if (function_exists('ame_is_lab_host') && ame_is_lab_host()) {
+        $session_name = 'APONSHOP_LAB';
+    } elseif (function_exists('ame_is_staging_app') && ame_is_staging_app()) {
         $session_name = 'APONSHOP_STG';
         $script = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
         if (str_starts_with($script, '/staging/') || $script === '/staging') {
@@ -110,7 +112,7 @@ date_default_timezone_set('Asia/Dhaka');
 // ফলে সবসময় ডিফল্ট মান '1.0' ব্যবহার হতো, অর্থাৎ CSS/JS বদলালেও পুরনো
 // ব্রাউজার-ক্যাশ ভাঙত না। এখন এখান থেকে কেন্দ্রীয়ভাবে সেট করা হচ্ছে —
 // ভবিষ্যতে CSS/JS বদলালে শুধু নিচের সংখ্যাটা বাড়ালেই যথেষ্ট।
-define('AME_ASSET_VERSION', '10.98.1020');
+define('AME_ASSET_VERSION', '10.98.1021');
 $sys_version = AME_ASSET_VERSION;
 
 // স্পিড লক: SPEED.txt মুছবেন না। সেটিংস → স্পিড সিস্টেম। docs/performance-standards.md
@@ -121,7 +123,7 @@ $sys_version = AME_ASSET_VERSION;
 
 if (!defined('AME_APP_VERSION')) {
     /* লিটারেল লাগে Easy Update preflight (পুরনো ame_easy_update_read_version_from_root)। */
-    define('AME_APP_VERSION', '10.98.1020');
+    define('AME_APP_VERSION', '10.98.1021');
 }
 if (function_exists('opcache_reset')) {
     $ameOpcMark = dirname(__DIR__) . '/storage/opc.ver';
@@ -325,6 +327,7 @@ $public_pages = [
     'invoice.php',
     'invoice_digital.php',
     'invoice_a4.php',
+    'subdomain_test.php',
 ];
 
 $ame_cli_cron = PHP_SAPI === 'cli' && (defined('AME_DUTY_CRON') || defined('AME_DAILY_BACKUP_CRON'));

@@ -157,6 +157,12 @@ $ame_upload_leftovers = function_exists('ame_uploads_legacy_code_scan') ? ame_up
             <p>কোড ZIP আর হিসাব SQL আলাদা রাখার নিয়ম।</p>
             <a href="project_care.php" class="eng-btn">🛡️ রক্ষার নিয়ম খুলুন</a>
         </div>
+        <div class="eng-mod purple">
+            <h4>🧪 সাবডোমেইন টেস্ট ল্যাব</h4>
+            <p>Hostinger-এ সাবডোমেইন খুলে টেস্ট ফাইল দিয়ে যাচাই — লাইভ কুকি আলাদা।</p>
+            <a href="subdomain_lab.php" class="eng-btn">🧪 ল্যাব সেটিংস</a>
+            <a href="/subdomain_test.php" class="eng-btn alt">টেস্ট ফাইল খুলুন</a>
+        </div>
         <div class="eng-mod green">
             <h4>৳ টাকা মিল</h4>
             <p>বকেয়া, ক্যাশ/ব্যাংক ও সাপ্লায়ার হিসাব মিলিয়ে দেখুন।</p>

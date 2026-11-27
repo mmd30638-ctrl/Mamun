@@ -57,6 +57,7 @@ RewriteRule ^modules/customers/(?:customer-card-popup|customer_ledger_functions|
 RewriteRule ^modules/inventory/add_product_(?:boot|form|style|script|code_style|code_section|code_script)\.php$ - [F,L,NC]
 RewriteRule ^modules/rental/_(?:boot|foot|nav)\.php$ - [F,L,NC]
 RewriteRule ^storage/shop_rent(?:/|$) - [F,L,NC]
+RewriteRule ^storage/subdomain_lab\.json$ - [F,L,NC]
 RewriteRule ^(?:db_backups|storage/db_backups)(?:/|$) - [F,L,NC]
 RewriteRule ^modules/shop_rent/_(?:home_alert|nav)\.php$ - [F,L,NC]
 RewriteRule ^modules/returns/add_(?:form|script|style)\.php$ - [F,L,NC]

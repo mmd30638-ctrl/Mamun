@@ -118,6 +118,9 @@ function ame_canonical_live_redirect(): void
     if (function_exists('ame_is_staging_app') && ame_is_staging_app()) {
         return;
     }
+    if (function_exists('ame_is_lab_host') && ame_is_lab_host($host)) {
+        return;
+    }
     $live = ame_live_host();
     if ($live === '' || $live === 'localhost' || $live === 'your-domain.com') {
         return;

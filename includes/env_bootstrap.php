@@ -47,7 +47,10 @@ function ame_is_staging_app(): bool
     if ($host === 'staging.aponshop.site' || str_starts_with($host, 'staging.')) {
         return true;
     }
-    return str_contains($host, 'hostingersite.com');
+    if (str_contains($host, 'hostingersite.com')) {
+        return true;
+    }
+    return function_exists('ame_is_lab_host') && ame_is_lab_host($host);
 }
 
 function ame_env_candidates(): array
@@ -179,3 +182,5 @@ function ame_apply_env(array $env, bool $overwrite = false): void
         }
     }
 }
+
+require_once __DIR__ . '/subdomain_lab.php';
