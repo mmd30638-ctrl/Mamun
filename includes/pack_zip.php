@@ -89,6 +89,12 @@ function ame_zip_should_skip(string $rel): bool
     if (preg_match('#(^|/)storage/db_backups(/|$)#', $rel)) {
         return true;
     }
+    if (preg_match('#(^|/)storage/product_packages(/|$)#', $rel)) {
+        return true;
+    }
+    if (preg_match('#(^|/)storage/(update-build|tmp-|patch|hotfix)#', $rel)) {
+        return true;
+    }
     if ($base === 'MODULE_UNLOCK.txt' || $base === 'build_live_repair.php') {
         return true;
     }

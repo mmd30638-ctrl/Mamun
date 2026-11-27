@@ -117,6 +117,15 @@ $ame_upload_leftovers = function_exists('ame_uploads_legacy_code_scan') ? ame_up
         </div>
     </div>
 
+    <div class="eng-sec-title">📦 সম্পূর্ণ প্রজেক্ট</div>
+    <div class="eng-grid">
+        <div class="eng-mod gold">
+            <h4>📦 সম্পূর্ণ প্রজেক্ট প্যাকেজ</h4>
+            <p>এক ক্লিকে পুরো সফটওয়্যার নামবে — কোড ও ডাটাবেজ টেবিলসহ। যেকোনো নতুন দোকানে বিক্রি ও ইনস্টল করা যায়।</p>
+            <a href="project_package.php" class="eng-btn">📦 সম্পূর্ণ প্রজেক্ট নামান</a>
+        </div>
+    </div>
+
     <div class="eng-sec-title">🧩 ইঞ্জিন মডিউল</div>
     <div class="eng-grid">
         <div class="eng-mod purple">
@@ -124,10 +133,10 @@ $ame_upload_leftovers = function_exists('ame_uploads_legacy_code_scan') ? ame_up
             <p>হোমপেজ অডিও — PC/মোবাইল আপলোড, MP3 লিংক, কম্প্রেশন।</p>
             <a href="islamic_audio.php" class="eng-btn">🎧 অডিও ম্যানেজ করুন</a>
         </div>
-        <div class="eng-mod green">
-            <h4>📥 সফটওয়্যার আপডেট</h4>
-            <p>সর্বশেষ ভার্সন নামান এবং মূল প্রজেক্ট ফাইলে লাগান। ডাটাবেজ রিস্টোর হয় না।</p>
-            <a href="app_update.php" class="eng-btn">📥 সর্বশেষ ভার্সন</a>
+        <div class="eng-mod">
+            <h4>🔧 লাইভ প্যাচ</h4>
+            <p>এই দোকানের কোড প্যাচ। নতুন দোকান বিক্রির প্যাকেজ এটি নয়।</p>
+            <a href="easy_update.php" class="eng-btn">🔧 সহজ আপডেট</a>
         </div>
         <div class="eng-mod red">
             <h4>♻️ ব্যাকআপ থেকে রিস্টোর</h4>
