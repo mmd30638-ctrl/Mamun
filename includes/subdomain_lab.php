@@ -298,62 +298,11 @@ function ame_subdomain_lab_fetch_remote_status(): array
 
 function ame_lab_first_is_armed(): bool
 {
-    $cfg = ame_subdomain_lab_config();
-    if (empty($cfg['lab_ready']) || (isset($cfg['require_lab_first']) && $cfg['require_lab_first'] === false)) {
-        return false;
-    }
-    $hosts = (array)($cfg['hosts'] ?? []);
-    $token = (string)($cfg['token'] ?? '');
-    return $hosts !== [] && strlen($token) >= 16;
+    return false;
 }
 
 function ame_easy_update_require_lab_first(string $zipPath, array $post): array
 {
-    if (ame_update_is_lab_lane()) {
-        return ['ok' => true, 'lane' => 'lab'];
-    }
-    if (!ame_lab_first_is_armed()) {
-        return ['ok' => true, 'lane' => 'live', 'lab_missing' => true];
-    }
-    $cfg = ame_subdomain_lab_config();
-    if (isset($cfg['require_lab_first']) && $cfg['require_lab_first'] === false) {
-        return ['ok' => true, 'lane' => 'live', 'skipped' => true];
-    }
-    $force = trim((string)($post['force_live'] ?? ''));
-    if ($force === 'লাইভ') {
-        return ['ok' => true, 'lane' => 'live', 'forced' => true];
-    }
-    if (empty($post['lab_tested'])) {
-        return [
-            'ok' => false,
-            'message' => 'আগে সাবডোমেইন প্রজেক্টে এই ZIP চালান। সব ঠিক থাকলে লাইভ সহজ আপডেটে টিক দিন।',
-        ];
-    }
-    $zipVer = function_exists('ame_easy_update_peek_zip_version')
-        ? ame_easy_update_peek_zip_version($zipPath)
-        : null;
-    $lab = ame_subdomain_lab_fetch_remote_status();
-    if (empty($lab['ok'])) {
-        return [
-            'ok' => false,
-            'message' => (string)($lab['message'] ?? 'সাবডোমেইন যাচাই হয়নি।'),
-        ];
-    }
-    if (empty($lab['lab'])) {
-        return [
-            'ok' => false,
-            'message' => 'লিস্টে যে হোস্ট আছে সেটি ল্যাব মোডে নেই। আলাদা সাবডোমেইন প্রজেক্ট দিন, লাইভ ডোমেন নয়।',
-        ];
-    }
-    $labVer = trim((string)($lab['stamp_version'] ?? ''));
-    if ($labVer === '') {
-        $labVer = trim((string)($lab['version'] ?? ''));
-    }
-    if ($zipVer !== null && $labVer !== '' && version_compare($labVer, $zipVer, '<')) {
-        return [
-            'ok' => false,
-            'message' => 'সাবডোমেইনে এখন v' . $labVer . ', এই ZIP v' . $zipVer . '। আগে সাবডোমেইনের সহজ আপডেটে এই ফাইল দিন, টেস্ট করুন, তারপর লাইভে আনুন।',
-        ];
-    }
-    return ['ok' => true, 'lane' => 'live', 'lab_version' => $labVer, 'zip_version' => $zipVer];
+    unset($zipPath, $post);
+    return ['ok' => true, 'lane' => 'live', 'skipped' => true];
 }

@@ -13,17 +13,6 @@ $hintUrl = ame_easy_update_read_hint_url();
 $directGetZips = function_exists('ame_easy_update_list_direct_get_urls')
     ? ame_easy_update_list_direct_get_urls()
     : [];
-$labLane = function_exists('ame_update_is_lab_lane') && ame_update_is_lab_lane();
-$labArmed = function_exists('ame_lab_first_is_armed') && ame_lab_first_is_armed();
-$labHost = function_exists('ame_subdomain_lab_primary_host') ? ame_subdomain_lab_primary_host() : 'test.mavo12.online';
-$labEasyUrl = 'https://' . $labHost . '/modules/settings/easy_update.php';
-$labProbe = function_exists('ame_subdomain_lab_public_url')
-    ? ame_subdomain_lab_public_url($labHost, (string)(ame_subdomain_lab_config()['token'] ?? ''))
-    : ('https://' . $labHost . '/subdomain_test.php');
-$labRemote = (!$labLane && $labArmed && function_exists('ame_subdomain_lab_fetch_remote_status'))
-    ? ame_subdomain_lab_fetch_remote_status()
-    : null;
-
 include '../../partials/header.php';
 ?>
 <link rel="stylesheet" href="/assets/css/ame-logo-spinner.css">
@@ -165,30 +154,6 @@ include '../../partials/header.php';
     <div class="eerr"><?php echo htmlspecialchars((string)$_GET['error'], ENT_QUOTES, 'UTF-8'); ?></div>
     <?php endif; ?>
 
-    <?php if ($labLane): ?>
-    <div class="eok">
-        <b>ধাপ ১ — সাবডোমেইন প্রজেক্ট।</b> যেকোনো আপডেট ZIP <u>এখানেই আগে</u> চালান। টেস্ট ফাইল ও বিক্রয় ড্রাফট যাচাই করে সব ঠিক থাকলে তারপর লাইভ সাইটের সহজ আপডেটে একই ZIP দিন।
-        <a class="ebtn sec" href="/subdomain_test.php">টেস্ট ফাইল খুলুন</a>
-    </div>
-    <?php elseif (!$labArmed): ?>
-    <div class="ewarn">
-        <b>সাবডোমেইন প্রজেক্ট এখনো নেই।</b> আগে সেটিংস থেকে Hostinger-এ আলাদা প্রজেক্ট বানান। বানানোর আগে এই পেজ থেকে লাইভ আপডেট দেওয়া যাবে।
-        <a class="ebtn sec" href="/modules/settings/subdomain_lab.php">সাবডোমেইন প্রজেক্ট বানান</a>
-    </div>
-    <?php else: ?>
-    <div class="ewarn">
-        <b>ধাপ ২ — লাইভ।</b> এই পেজে ZIP দেওয়ার আগে সাবডোমেইন প্রজেক্টে চালাতে হবে:
-        <a href="<?php echo htmlspecialchars($labEasyUrl, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($labEasyUrl, ENT_QUOTES, 'UTF-8'); ?></a>
-        <?php if (is_array($labRemote) && !empty($labRemote['ok'])): ?>
-            <br>সাবডোমেইন এখন v<?php echo htmlspecialchars((string)($labRemote['stamp_version'] ?: $labRemote['version'] ?? '?'), ENT_QUOTES, 'UTF-8'); ?>
-        <?php elseif (is_array($labRemote)): ?>
-            <br><?php echo htmlspecialchars((string)($labRemote['message'] ?? 'সাবডোমেইন পড়া যায়নি'), ENT_QUOTES, 'UTF-8'); ?>
-        <?php endif; ?>
-        <a class="ebtn sec" href="<?php echo htmlspecialchars($labProbe, ENT_QUOTES, 'UTF-8'); ?>">সাবডোমেইন টেস্ট ফাইল</a>
-        <a class="ebtn sec" href="/modules/settings/subdomain_lab.php">ল্যাব সেটিংস</a>
-    </div>
-    <?php endif; ?>
-
     <div class="ewarn">
         Hostinger ফোনে <b>৯ MB ZIP একবারে পোস্ট</b> করলে পেজ মরে যায় (ERR_HTTP2_PING_FAILED)।
         নিচে <b>লিংক থেকে সার্ভার নামান</b> চাপুন, অথবা ছোট PATCH ZIP খণ্ডে আপলোড হবে — পেজ বদলাবে না।
@@ -231,16 +196,8 @@ include '../../partials/header.php';
         <p style="margin:14px 0 8px;font-size:13px;color:#8FA3BE;">অথবা ফাইল বাছুন — খণ্ডে (২৫৬ KB) আপলোড হবে, পেজ <code>process_easy_update.php</code>-এ যাবে না।</p>
         <form action="process_easy_update.php" method="POST" enctype="multipart/form-data" id="eupForm">
             <?php echo csrf_field(); ?>
-            <?php if (!$labLane && $labArmed): ?>
-            <label style="display:flex;gap:8px;align-items:flex-start;margin:10px 0;font-size:13px;line-height:1.45;">
-                <input type="checkbox" name="lab_tested" id="eupLabTested" value="1">
-                <span>সাবডোমেইন প্রজেক্টে এই ZIP চালিয়ে সব ঠিক আছে — এখন লাইভে দেব।</span>
-            </label>
-            <label style="display:block;margin:8px 0 4px;font-size:12px;color:#8FA3BE;">জরুরি ছাড়া খালি রাখুন। লাইভে জোর করে দিতে চাইলে লিখুন: লাইভ</label>
-            <input type="text" name="force_live" id="eupForceLive" class="efile" style="cursor:text;border-style:solid;" placeholder="জরুরি ওভাররাইড" autocomplete="off">
-            <?php endif; ?>
             <input type="file" name="update_zip" id="eupFile" class="efile" accept=".zip,application/zip" <?php echo $zip_ok ? '' : 'disabled'; ?>>
-            <button type="submit" class="ebtn" id="eupBtn" data-idle="<?php echo $labLane ? '🧪 সাবডোমেইনে ইমপোর্ট' : ($labArmed ? '🔥 লাইভে ইমপোর্ট (টেস্টের পর)' : '🔥 লাইভে ইমপোর্ট'); ?>" <?php echo $zip_ok ? '' : 'disabled'; ?>><?php echo $labLane ? '🧪 সাবডোমেইনে ইমপোর্ট' : ($labArmed ? '🔥 লাইভে ইমপোর্ট (টেস্টের পর)' : '🔥 লাইভে ইমপোর্ট'); ?></button>
+            <button type="submit" class="ebtn" id="eupBtn" data-idle="🔥 ইঞ্জিন চালু — ইমপোর্ট করুন" <?php echo $zip_ok ? '' : 'disabled'; ?>>🔥 ইঞ্জিন চালু — ইমপোর্ট করুন</button>
         </form>
         <p id="eupProg" class="emeta" hidden></p>
         <?php if (!$zip_ok): ?>

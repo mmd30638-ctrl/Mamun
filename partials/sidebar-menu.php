@@ -467,7 +467,6 @@ $englishAtlas = function_exists('current_lang') && current_lang() === 'en';
         <?php if (env_flag_enabled('AME_ENABLE_MIGRATION_TOOLS')): ?>
         <a href="/import.php"><?php echo ame_sb_settings_icon('db_import'); ?> ডাটাবেজ ইনপুট</a>
         <?php endif; ?>
-        <a href="/modules/settings/subdomain_lab.php">🧪 সাবডোমেইন ল্যাব</a>
         <a href="/modules/settings/tools.php"><?php echo ame_sb_settings_icon('tools'); ?> <?php echo te('nav_tools'); ?></a>
         <a href="/modules/settings/change_password.php"><?php echo ame_sb_settings_icon('password'); ?> <?php echo te('nav_password'); ?></a>
         <a href="/modules/settings/profile.php"><?php echo ame_sb_settings_icon('profile'); ?> <?php echo te('nav_profile'); ?></a>

@@ -76,7 +76,7 @@ $ame_upload_leftovers = function_exists('ame_uploads_legacy_code_scan') ? ame_up
             <span class="eng-chip"><?php echo htmlspecialchars($db_name, ENT_QUOTES, 'UTF-8'); ?></span>
             <span class="eng-chip"><span class="eng-led <?php echo $ame_eng_ok ? '' : 'err'; ?>"></span><?php echo $ame_eng_ok ? 'ইঞ্জিন সুস্থ' : $ame_recent_err . 'টি এরর'; ?></span>
         </div>
-        <a class="eng-ignite" href="easy_update.php">🚀 সহজ আপডেট খুলুন<small>আগে সাবডোমেইন, তারপর লাইভ</small></a>
+        <a class="eng-ignite" href="easy_update.php">🚀 সহজ আপডেট খুলুন<small>নামানো ZIP এখান থেকেই ইমপোর্ট হয়</small></a>
     </div>
 
     <?php if (!empty($_SESSION['error'])): ?>
@@ -156,12 +156,6 @@ $ame_upload_leftovers = function_exists('ame_uploads_legacy_code_scan') ? ame_up
             <h4>🛡️ প্রজেক্ট রক্ষা</h4>
             <p>কোড ZIP আর হিসাব SQL আলাদা রাখার নিয়ম।</p>
             <a href="project_care.php" class="eng-btn">🛡️ রক্ষার নিয়ম খুলুন</a>
-        </div>
-        <div class="eng-mod purple">
-            <h4>🧪 সাবডোমেইন টেস্ট ল্যাব</h4>
-            <p>প্রতিটি আপডেট আগে সাবডোমেইন প্রজেক্টে, তারপর লাইভে।</p>
-            <a href="subdomain_lab.php" class="eng-btn">🧪 ল্যাব সেটিংস</a>
-            <a href="/subdomain_test.php" class="eng-btn alt">টেস্ট ফাইল খুলুন</a>
         </div>
         <div class="eng-mod green">
             <h4>৳ টাকা মিল</h4>
