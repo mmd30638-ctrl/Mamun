@@ -230,6 +230,150 @@ function ame_staff_duty_unique_rows(array $rows): array
     return $out;
 }
 
+function ame_staff_status_flag_active($status): bool
+{
+    if ($status === null) {
+        return true;
+    }
+    if (is_numeric($status)) {
+        return (int) $status === 1;
+    }
+    $st = strtolower(trim((string) $status));
+    return $st === '' || $st === 'active' || $st === '1' || $st === 'on';
+}
+
+/**
+ * Same সক্রিয় badge as ব্যবহারকারী: live employee, and if a login exists it must be active.
+ */
+function ame_staff_sale_visible(mysqli $db, array $row): bool
+{
+    if (!function_exists('ame_employee_life') && is_file(__DIR__ . '/user_functions.php')) {
+        require_once __DIR__ . '/user_functions.php';
+    }
+    $empId = (int) ($row['employee_id'] ?? 0);
+    $userId = (int) ($row['user_id'] ?? 0);
+    if ($empId <= 0 && $userId > 0 && ame_staff_has_table($db, 'users') && ame_staff_has_col($db, 'users', 'employee_id')) {
+        $st = @$db->prepare('SELECT employee_id FROM users WHERE id = ? LIMIT 1');
+        if ($st) {
+            $st->bind_param('i', $userId);
+            $st->execute();
+            $empId = (int) ($st->get_result()->fetch_assoc()['employee_id'] ?? 0);
+            $st->close();
+        }
+    }
+    if ($empId <= 0) {
+        return false;
+    }
+    if (!ame_staff_has_table($db, 'employees')) {
+        return false;
+    }
+    $empSql = 'SELECT id, status';
+    if (ame_staff_has_col($db, 'employees', 'removed_at')) {
+        $empSql .= ', removed_at';
+    }
+    if (ame_staff_has_col($db, 'employees', 'purged_at')) {
+        $empSql .= ', purged_at';
+    }
+    $empSql .= ' FROM employees WHERE id = ? LIMIT 1';
+    $st = @$db->prepare($empSql);
+    if (!$st) {
+        return false;
+    }
+    $st->bind_param('i', $empId);
+    $st->execute();
+    $emp = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$emp) {
+        return false;
+    }
+    if (function_exists('ame_employee_life')) {
+        if (ame_employee_life($emp) !== 'active') {
+            return false;
+        }
+    } else {
+        if (trim((string) ($emp['removed_at'] ?? '')) !== '' || trim((string) ($emp['purged_at'] ?? '')) !== '') {
+            return false;
+        }
+        if (!ame_staff_status_flag_active($emp['status'] ?? 'active')) {
+            return false;
+        }
+    }
+
+    if (!ame_staff_has_table($db, 'users') || !ame_staff_has_col($db, 'users', 'employee_id')) {
+        return true;
+    }
+    $userSql = 'SELECT id, status';
+    if (ame_staff_has_col($db, 'users', 'removed_at')) {
+        $userSql .= ', removed_at';
+    }
+    if (ame_staff_has_col($db, 'users', 'purged_at')) {
+        $userSql .= ', purged_at';
+    }
+    $userSql .= ' FROM users WHERE employee_id = ?';
+    $params = [$empId];
+    $types = 'i';
+    if ($userId > 0) {
+        $userSql .= ' OR id = ?';
+        $params[] = $userId;
+        $types .= 'i';
+    }
+    $st = @$db->prepare($userSql);
+    if (!$st) {
+        return true;
+    }
+    $st->bind_param($types, ...$params);
+    $st->execute();
+    $res = $st->get_result();
+    $sawLogin = false;
+    $sawActive = false;
+    while ($res && ($user = $res->fetch_assoc())) {
+        if (function_exists('ame_user_life')) {
+            $life = ame_user_life($user);
+            if ($life === 'purged' || $life === 'removed') {
+                continue;
+            }
+            $sawLogin = true;
+            if ($life === 'active') {
+                $sawActive = true;
+            }
+            continue;
+        }
+        if (trim((string) ($user['removed_at'] ?? '')) !== '' || trim((string) ($user['purged_at'] ?? '')) !== '') {
+            continue;
+        }
+        $sawLogin = true;
+        if (function_exists('ame_user_row_active') ? ame_user_row_active($user) : ame_staff_status_flag_active($user['status'] ?? 1)) {
+            $sawActive = true;
+        }
+    }
+    $st->close();
+    if ($sawLogin && !$sawActive) {
+        return false;
+    }
+    return true;
+}
+
+/**
+ * POS / বিক্রয়: only workers marked সক্রিয় on ব্যবহারকারী.
+ *
+ * @return list<array<string,mixed>>
+ */
+function ame_staff_sales_roster(mysqli $db): array
+{
+    static $salesCache = null;
+    if (is_array($salesCache)) {
+        return $salesCache;
+    }
+    $out = [];
+    foreach (ame_staff_duty_roster($db) as $row) {
+        if (ame_staff_sale_visible($db, $row)) {
+            $out[] = $row;
+        }
+    }
+    $salesCache = $out;
+    return $out;
+}
+
 function ame_staff_duty_can_wake(mysqli $db, int $targetEmp, int $targetUser = 0): bool
 {
     $actorEmp = ame_staff_duty_actor_employee_id($db);

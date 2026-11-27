@@ -537,12 +537,25 @@ function ame_sale_assert_service_engineers($db, $lines, $is_english, $requireDut
     }
 
     $stmt = $db->prepare(
-        "SELECT id
-         FROM engineers
-         WHERE id = ?
-           AND (purged_at IS NULL OR purged_at = '')
+        "SELECT e.id, e.employee_id
+         FROM engineers e
+         INNER JOIN employees emp ON emp.id = e.employee_id
+         WHERE e.id = ?
+           AND (e.purged_at IS NULL OR e.purged_at = '')
+           AND (emp.purged_at IS NULL OR emp.purged_at = '')
+           AND (emp.removed_at IS NULL OR emp.removed_at = '')
+           AND (emp.status IS NULL OR emp.status = '' OR emp.status = 'active' OR emp.status = '1' OR emp.status = 'on')
          LIMIT 1"
     );
+    if (!$stmt) {
+        $stmt = $db->prepare(
+            "SELECT id, employee_id
+             FROM engineers
+             WHERE id = ?
+               AND (purged_at IS NULL OR purged_at = '')
+             LIMIT 1"
+        );
+    }
 
     foreach ($lines as $line) {
         $engineer_id = (int)($line['engineer_id'] ?? 0);
@@ -551,7 +564,11 @@ function ame_sale_assert_service_engineers($db, $lines, $is_english, $requireDut
         }
         $stmt->bind_param('i', $engineer_id);
         $stmt->execute();
-        $exists = $stmt->get_result()->num_rows === 1;
+        $engRow = $stmt->get_result()->fetch_assoc();
+        $exists = is_array($engRow);
+        if ($exists && function_exists('ame_staff_sale_visible') && !ame_staff_sale_visible($db, $engRow)) {
+            $exists = false;
+        }
 
         if (!$exists) {
             $stmt->close();

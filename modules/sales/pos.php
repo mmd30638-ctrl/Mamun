@@ -124,7 +124,10 @@ $ame_pos_roster_ready = false;
 if (is_file(__DIR__ . '/../../includes/staff_duty.php')) {
     require_once __DIR__ . '/../../includes/attendance_functions.php';
     require_once __DIR__ . '/../../includes/staff_duty.php';
-    if (function_exists('ame_staff_duty_roster')) {
+    if (function_exists('ame_staff_sales_roster')) {
+        $engineer_rows = ame_staff_sales_roster($db);
+        $ame_pos_roster_ready = true;
+    } elseif (function_exists('ame_staff_duty_roster')) {
         $engineer_rows = ame_staff_duty_roster($db);
         $ame_pos_roster_ready = true;
     }
@@ -148,10 +151,12 @@ if (!$ame_pos_roster_ready && !$engineer_rows) {
         $engineers = $db->query(
             "SELECT e.id, e.name, e.employee_id, {$code_select}
              FROM engineers e
-             LEFT JOIN employees emp ON emp.id = e.employee_id
+             INNER JOIN employees emp ON emp.id = e.employee_id
              WHERE (e.purged_at IS NULL OR e.purged_at = '')
                AND (e.status = 'active' OR e.status IS NULL OR e.status = '')
-               AND (emp.id IS NULL OR ((emp.purged_at IS NULL OR emp.purged_at = '') AND (emp.removed_at IS NULL OR emp.removed_at = '')))
+               AND (emp.purged_at IS NULL OR emp.purged_at = '')
+               AND (emp.removed_at IS NULL OR emp.removed_at = '')
+               AND (emp.status = 'active' OR emp.status IS NULL OR emp.status = '' OR emp.status = '1' OR emp.status = 'on')
              ORDER BY e.name ASC"
         );
     }

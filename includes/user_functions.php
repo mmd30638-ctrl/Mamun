@@ -129,12 +129,42 @@ function ame_attach_role_labels($db, array $rows): array
 
 function ame_user_row_active(array $user): bool
 {
+    if (function_exists('ame_user_is_purged') && ame_user_is_purged($user)) {
+        return false;
+    }
+    if (function_exists('ame_user_is_removed') && ame_user_is_removed($user)) {
+        return false;
+    }
     $status = $user['status'] ?? 1;
     if (is_numeric($status)) {
         return (int)$status === 1;
     }
     $status = strtolower(trim((string)$status));
     return $status === '' || $status === 'active' || $status === '1' || $status === 'on';
+}
+
+/** Login life: active | inactive | removed | purged */
+function ame_user_life(array $user): string
+{
+    if (function_exists('ame_user_is_purged') && ame_user_is_purged($user)) {
+        return 'purged';
+    }
+    if (function_exists('ame_user_is_removed') && ame_user_is_removed($user)) {
+        return 'removed';
+    }
+    return ame_user_row_active($user) ? 'active' : 'inactive';
+}
+
+function ame_employee_life(array $emp): string
+{
+    if (trim((string) ($emp['purged_at'] ?? '')) !== '') {
+        return 'purged';
+    }
+    if (trim((string) ($emp['removed_at'] ?? '')) !== '') {
+        return 'removed';
+    }
+    $st = strtolower(trim((string) ($emp['status'] ?? 'active')));
+    return ($st === '' || $st === 'active' || $st === '1' || $st === 'on') ? 'active' : 'inactive';
 }
 
 function ame_count_active_admins($db, int $except_id = 0): int

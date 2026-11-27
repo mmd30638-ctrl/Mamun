@@ -133,6 +133,14 @@ if (isset($db) && $db instanceof mysqli && empty($ame_pos_roster_ready) && funct
 if (function_exists('ame_staff_duty_unique_rows')) {
     $ame_engineer_list = ame_staff_duty_unique_rows($ame_engineer_list);
 }
+if (isset($db) && $db instanceof mysqli && function_exists('ame_staff_sale_visible')) {
+    $ame_engineer_list = array_values(array_filter(
+        $ame_engineer_list,
+        static function ($row) use ($db) {
+            return is_array($row) && ame_staff_sale_visible($db, $row);
+        }
+    ));
+}
 $ame_engineer_json = [];
 foreach ($ame_engineer_list as $engineer) {
     $ame_engineer_json[] = [

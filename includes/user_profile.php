@@ -206,6 +206,78 @@ function ame_profile_can_edit_target(mysqli $db, array $pack): bool
     return empty($pack['is_sa']);
 }
 
+function ame_profile_apply_status(mysqli $db, int $userId, int $empId, bool $active): array
+{
+    if (is_file(__DIR__ . '/hrm_functions.php')) {
+        require_once __DIR__ . '/hrm_functions.php';
+    }
+    $pack = ame_profile_pack($db, $userId, $empId);
+    if (!$pack['user'] && !$pack['emp']) {
+        return ['ok' => false, 'error' => 'প্রোফাইল পাওয়া যায়নি।'];
+    }
+    if (!ame_profile_can_edit_target($db, $pack)) {
+        return ['ok' => false, 'error' => 'এই প্রোফাইলের স্ট্যাটাস বদলানোর অনুমতি নেই।'];
+    }
+    $userId = (int) $pack['user_id'];
+    $empId = (int) $pack['emp_id'];
+    if ($userId <= 0 && $empId > 0 && function_exists('get_employee_login')) {
+        $login = get_employee_login($db, $empId);
+        $userId = (int) ($login['id'] ?? 0);
+    }
+    $me = function_exists('ame_current_user_id') ? ame_current_user_id() : (int) ($_SESSION['user_id'] ?? 0);
+    if ($userId > 0 && !$active && $me === $userId) {
+        return ['ok' => false, 'error' => 'নিজের লগইন বন্ধ করা যাবে না।'];
+    }
+
+    if ($empId > 0) {
+        $status = $active ? 'active' : 'inactive';
+        if ($active) {
+            $up = @$db->prepare("UPDATE employees SET status = 'active', removed_at = NULL, purged_at = NULL WHERE id = ?");
+            if ($up) {
+                $up->bind_param('i', $empId);
+                $up->execute();
+                $up->close();
+            }
+            @$db->query('UPDATE engineers SET status = \'active\', removed_at = NULL, purged_at = NULL WHERE employee_id = ' . $empId);
+        } else {
+            $up = @$db->prepare('UPDATE employees SET status = ? WHERE id = ?');
+            if ($up) {
+                $up->bind_param('si', $status, $empId);
+                $up->execute();
+                $up->close();
+            }
+            @$db->query("UPDATE engineers SET status = 'inactive' WHERE employee_id = " . $empId);
+        }
+    }
+
+    if ($userId > 0 && function_exists('ame_set_user_active')) {
+        if ($active && function_exists('ame_restore_user') && !empty($pack['is_removed'])) {
+            $restored = ame_restore_user($db, $userId);
+            if ($restored !== null) {
+                return ['ok' => false, 'error' => $restored, 'user_id' => $userId, 'emp_id' => $empId];
+            }
+        }
+        $err = ame_set_user_active($db, $userId, $active);
+        if ($err !== null) {
+            return ['ok' => false, 'error' => $err, 'user_id' => $userId, 'emp_id' => $empId];
+        }
+    }
+
+    if (function_exists('sync_employee_as_engineer') && $empId > 0) {
+        sync_employee_as_engineer($db, $empId);
+    }
+    if (function_exists('log_activity')) {
+        log_activity('Profile status', 'Settings', ($pack['display_name'] ?? '') . ' → ' . ($active ? 'এক্টিভ' : 'ইনঅ্যাকটিভ'));
+    }
+    return [
+        'ok' => true,
+        'error' => '',
+        'user_id' => $userId,
+        'emp_id' => $empId,
+        'active' => $active,
+    ];
+}
+
 function ame_profile_save(mysqli $db, array $in, array $files = []): array
 {
     $userId = (int) ($in['user_id'] ?? 0);
