@@ -14,6 +14,12 @@ function ensure_hrm_schema($db) {
         $GLOBALS['db'] = $db;
     }
     if (function_exists('ame_schema_stamp') && ame_schema_stamp('hrm_schema')) {
+        try {
+            ame_link_orphan_engineers($db);
+            ame_link_staff_users($db);
+        } catch (Throwable $e) {
+            error_log('HRM identity sync skipped: ' . $e->getMessage());
+        }
         return;
     }
 
@@ -1114,20 +1120,234 @@ function ame_link_staff_users($db) {
 }
 
 function ame_link_orphan_engineers($db) {
-    $eng_table = $db->query("SHOW TABLES LIKE 'engineers'");
+    $eng_table = @$db->query("SHOW TABLES LIKE 'engineers'");
     if (!$eng_table || $eng_table->num_rows === 0) {
         return;
     }
-    $orphans = $db->query(
-        "SELECT id FROM engineers WHERE (employee_id IS NULL OR employee_id = 0)
-           AND (purged_at IS NULL OR purged_at = '')"
-    );
+    $cols = [];
+    $colRes = @$db->query('SHOW COLUMNS FROM engineers');
+    if ($colRes) {
+        while ($c = $colRes->fetch_assoc()) {
+            $cols[(string)$c['Field']] = true;
+        }
+    }
+    $where = '1=1';
+    if (isset($cols['employee_id'])) {
+        $where = '(employee_id IS NULL OR employee_id = 0)';
+    }
+    if (isset($cols['purged_at'])) {
+        $where .= " AND (purged_at IS NULL OR purged_at = '')";
+    }
+    $orphans = @$db->query('SELECT id FROM engineers WHERE ' . $where);
     if (!$orphans) {
         return;
     }
     while ($row = $orphans->fetch_assoc()) {
         ensure_employee_for_engineer($db, (int)$row['id']);
     }
+}
+
+function ame_hrm_table_columns($db, $table) {
+    $cols = [];
+    $safe = str_replace('`', '', (string)$table);
+    if ($safe === '') {
+        return $cols;
+    }
+    $res = @$db->query('SHOW COLUMNS FROM `' . $safe . '`');
+    if ($res) {
+        while ($c = $res->fetch_assoc()) {
+            $cols[(string)$c['Field']] = true;
+        }
+    }
+    return $cols;
+}
+
+function ame_hrm_blank_sql($alias, $col) {
+    return '(' . $alias . '.' . $col . " IS NULL OR " . $alias . '.' . $col . " = '')";
+}
+
+function ame_hrm_attach_login_names($db, array $rows) {
+    if ($rows === []) {
+        return $rows;
+    }
+    $userCols = ame_hrm_table_columns($db, 'users');
+    if (!isset($userCols['employee_id'])) {
+        return $rows;
+    }
+    $ids = [];
+    foreach ($rows as $row) {
+        $id = (int)($row['id'] ?? 0);
+        if ($id > 0) {
+            $ids[$id] = true;
+        }
+    }
+    if ($ids === []) {
+        return $rows;
+    }
+    $idList = implode(',', array_map('intval', array_keys($ids)));
+    $statusSql = '';
+    if (isset($userCols['status'])) {
+        $statusSql = " AND (status IS NULL OR status = 1 OR status = '1' OR status = 'active')";
+    }
+    $sql = 'SELECT employee_id, username FROM users WHERE employee_id IN (' . $idList . ')' . $statusSql . ' ORDER BY id DESC';
+    $res = @$db->query($sql);
+    $map = [];
+    if ($res) {
+        while ($u = $res->fetch_assoc()) {
+            $eid = (int)($u['employee_id'] ?? 0);
+            if ($eid > 0 && !isset($map[$eid])) {
+                $map[$eid] = (string)($u['username'] ?? '');
+            }
+        }
+    }
+    foreach ($rows as $i => $row) {
+        $eid = (int)($row['id'] ?? 0);
+        $rows[$i]['login_name'] = $map[$eid] ?? (string)($row['login_name'] ?? '');
+    }
+    return $rows;
+}
+
+/**
+ * কর্মী তালিকা — ভাঙা JOIN/সাবকুয়েরি হলেও সক্রিয় কর্মী দেখানো।
+ */
+function ame_hrm_list_employees($db, $search = '', $dept_filter = 0, $status_filter = '', $archive = false) {
+    if (function_exists('ame_link_orphan_engineers')) {
+        ame_link_orphan_engineers($db);
+    }
+    if (function_exists('ame_link_staff_users')) {
+        ame_link_staff_users($db);
+    }
+
+    $search = trim((string)$search);
+    $dept_filter = (int)$dept_filter;
+    $status_filter = (string)$status_filter;
+    $archive = (bool)$archive;
+    $empCols = ame_hrm_table_columns($db, 'employees');
+    if ($empCols === []) {
+        return [];
+    }
+
+    $where = [];
+    $types = '';
+    $params = [];
+    if (isset($empCols['purged_at'])) {
+        $where[] = ame_hrm_blank_sql('e', 'purged_at');
+    }
+    if (isset($empCols['removed_at'])) {
+        if ($archive) {
+            $where[] = "(e.removed_at IS NOT NULL AND e.removed_at <> '')";
+        } else {
+            $where[] = ame_hrm_blank_sql('e', 'removed_at');
+        }
+    } elseif ($archive) {
+        return [];
+    }
+
+    if ($search !== '') {
+        $likeParts = [];
+        foreach (['name', 'phone', 'employee_code'] as $col) {
+            if (isset($empCols[$col])) {
+                $likeParts[] = 'e.' . $col . ' LIKE ?';
+                $types .= 's';
+                $params[] = '%' . $search . '%';
+            }
+        }
+        if ($likeParts !== []) {
+            $where[] = '(' . implode(' OR ', $likeParts) . ')';
+        }
+    }
+    if ($dept_filter > 0 && isset($empCols['department_id'])) {
+        $where[] = 'e.department_id = ?';
+        $types .= 'i';
+        $params[] = $dept_filter;
+    }
+    if (($status_filter === 'active' || $status_filter === 'inactive') && isset($empCols['status'])) {
+        $where[] = 'e.status = ?';
+        $types .= 's';
+        $params[] = $status_filter;
+    }
+
+    $hasDept = false;
+    $deptTable = @$db->query("SHOW TABLES LIKE 'departments'");
+    if ($deptTable && $deptTable->num_rows > 0 && isset($empCols['department_id'])) {
+        $hasDept = true;
+    }
+    $select = $hasDept ? 'e.*, d.dept_name' : 'e.*';
+    $join = $hasDept ? ' LEFT JOIN departments d ON e.department_id = d.id' : '';
+    $sql = 'SELECT ' . $select . ' FROM employees e' . $join;
+    if ($where !== []) {
+        $sql .= ' WHERE ' . implode(' AND ', $where);
+    }
+    $sql .= ' ORDER BY e.id DESC';
+
+    $rows = ame_hrm_fetch_employee_sql($db, $sql, $types, $params);
+    if ($rows === null) {
+        $simple = 'SELECT * FROM employees e';
+        $sw = [];
+        if (isset($empCols['purged_at'])) {
+            $sw[] = ame_hrm_blank_sql('e', 'purged_at');
+        }
+        if (isset($empCols['removed_at'])) {
+            $sw[] = $archive
+                ? "(e.removed_at IS NOT NULL AND e.removed_at <> '')"
+                : ame_hrm_blank_sql('e', 'removed_at');
+        }
+        if ($sw !== []) {
+            $simple .= ' WHERE ' . implode(' AND ', $sw);
+        }
+        $simple .= ' ORDER BY e.id DESC';
+        $rows = ame_hrm_fetch_employee_sql($db, $simple, '', []);
+    }
+    if ($rows === null) {
+        $fallback = @$db->query('SELECT * FROM employees ORDER BY id DESC');
+        $rows = [];
+        if ($fallback) {
+            while ($r = $fallback->fetch_assoc()) {
+                $rows[] = $r;
+            }
+        }
+    }
+
+    return ame_hrm_attach_login_names($db, $rows);
+}
+
+function ame_hrm_fetch_employee_sql($db, $sql, $types, array $params) {
+    $stmt = @$db->prepare($sql);
+    if (!$stmt) {
+        return null;
+    }
+    if ($types !== '' && $params !== []) {
+        $stmt->bind_param($types, ...$params);
+    }
+    if (!$stmt->execute()) {
+        $stmt->close();
+        return null;
+    }
+    $res = $stmt->get_result();
+    $rows = [];
+    if ($res) {
+        while ($r = $res->fetch_assoc()) {
+            $rows[] = $r;
+        }
+    }
+    $stmt->close();
+    return $rows;
+}
+
+function ame_hrm_removed_count($db) {
+    $empCols = ame_hrm_table_columns($db, 'employees');
+    if (!isset($empCols['removed_at'])) {
+        return 0;
+    }
+    $sql = "SELECT COUNT(*) AS c FROM employees WHERE removed_at IS NOT NULL AND removed_at <> ''";
+    if (isset($empCols['purged_at'])) {
+        $sql .= ' AND (purged_at IS NULL OR purged_at = \'\')';
+    }
+    $res = @$db->query($sql);
+    if (!$res) {
+        return 0;
+    }
+    return (int)($res->fetch_assoc()['c'] ?? 0);
 }
 
 /**
