@@ -12,6 +12,7 @@ $probeHost = ($host !== '' && $labOn) ? $host : (string)($listedHosts[0] ?? 'tes
 $probeUrl = function_exists('ame_subdomain_lab_public_url')
     ? ame_subdomain_lab_public_url($probeHost, $token)
     : '';
+$labReady = !empty($cfg['lab_ready']);
 
 include '../../partials/header.php';
 ?>
@@ -37,7 +38,9 @@ include '../../partials/header.php';
 </style>
 <div class="slab">
     <h1>সাবডোমেইন টেস্ট ল্যাব</h1>
-    <p class="lead">প্রতিটি আপডেট আগে সাবডোমেইন প্রজেক্টে চালাবেন। সব ঠিক থাকলে তারপর লাইভ (মেইন) প্রজেক্টে দেবেন। লাইভ সহজ আপডেট সাবডোমেইনের ভার্সন না মিললে আটকে দেয়।</p>
+    <p class="lead"><?php echo $labReady
+        ? 'সাবডোমেইন প্রজেক্ট চালু। আপডেট আগে সেখানে, তারপর লাইভে।'
+        : 'সাবডোমেইন প্রজেক্ট এখনো নেই। নিচের ধাপে Hostinger-এ আলাদা প্রজেক্ট বানান। বানানোর আগে লাইভ আপডেট আটকাবে না।'; ?></p>
 
     <?php if (!empty($_SESSION['error'])): ?>
         <p class="slab-card" style="border-color:#EF9A9A;color:#B71C1C;"><?php echo htmlspecialchars((string)$_SESSION['error'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['error']); ?></p>
@@ -45,6 +48,26 @@ include '../../partials/header.php';
     <?php if (!empty($_SESSION['success'])): ?>
         <p class="slab-card" style="border-color:#A5D6A7;color:#1B5E20;"><?php echo htmlspecialchars((string)$_SESSION['success'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['success']); ?></p>
     <?php endif; ?>
+
+    <div class="slab-card">
+        <h2>ধাপ — সাবডোমেইন প্রজেক্ট বানান</h2>
+        <ol>
+            <li>Hostinger hPanel → <b>Websites / Domains</b> → Add website বা Subdomain।</li>
+            <li>নাম: <code style="display:inline;">test</code> → হোস্ট <code style="display:inline;">test.mavo12.online</code>।</li>
+            <li><b>Document Root লাইভের public_html নয়।</b> নতুন ফোল্ডার দিন, যেমন <code style="display:inline;">public_html_lab</code> অথবা Hostinger যে ফোল্ডার নিজে খোলে।</li>
+            <li>SSL/HTTPS চালু করুন।</li>
+            <li>নিচের বাটন থেকে <b>ল্যাব প্রজেক্ট ZIP</b> নামান (লাইভ কোডের কপি, ছবি/.env ছাড়া)।</li>
+            <li>File Manager-এ সেই নতুন ফোল্ডারে ZIP আপলোড → Extract। ভিতরে <code style="display:inline;">public_html/</code> থাকলে তার ভিতরের ফাইলগুলো ফোল্ডারের রুটে তুলুন।</li>
+            <li>লাইভ <code style="display:inline;">public_html/.env</code> কপি করে নতুন ফোল্ডারে <code style="display:inline;">.env.staging</code> নামে রাখুন।</li>
+            <li><code style="display:inline;">https://test.mavo12.online/subdomain_test.php</code> খুলুন — ল্যাব মোড সবুজ হতে হবে।</li>
+            <li>এই পেজে হোস্ট <code style="display:inline;">test.mavo12.online</code> সেভ করুন, টোকেন বানান, তারপর «ল্যাব চালু হয়েছে» চাপুন।</li>
+        </ol>
+        <form method="post" action="process_lab_pack.php" class="row">
+            <?php echo csrf_field(); ?>
+            <button class="btn" type="submit">ল্যাব প্রজেক্ট ZIP নামান</button>
+        </form>
+        <p class="warn" style="margin-top:10px;">ZIP বড় হতে পারে; ফোনে না, কম্পিউটার/File Manager দিয়ে নামান। একই public_html-এ সাবডোমেইন বাঁধবেন না।</p>
+    </div>
 
     <div class="slab-card">
         <span class="pill <?php echo $labOn ? 'ok' : 'bad'; ?>"><?php echo $labOn ? 'এই হোস্ট ল্যাব' : 'এই হোস্ট লাইভ'; ?></span>
@@ -62,6 +85,11 @@ include '../../partials/header.php';
         <div class="row">
             <button class="btn" type="submit" name="action" value="save">তালিকা সেভ</button>
             <button class="btn alt" type="submit" name="action" value="rotate">নতুন টেস্ট টোকেন</button>
+            <?php if ($labReady): ?>
+            <button class="btn alt" type="submit" name="action" value="mark_not_ready">ল্যাব আটক খুলুন</button>
+            <?php else: ?>
+            <button class="btn" type="submit" name="action" value="mark_ready">ল্যাব চালু হয়েছে</button>
+            <?php endif; ?>
         </div>
     </form>
 

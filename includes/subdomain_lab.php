@@ -22,6 +22,7 @@ function ame_subdomain_lab_config(bool $reload = false): array
         'token' => '',
         'label' => 'ল্যাব',
         'require_lab_first' => true,
+        'lab_ready' => false,
         'updated_at' => '',
     ];
     $path = ame_subdomain_lab_storage_path();
@@ -46,6 +47,7 @@ function ame_subdomain_lab_config(bool $reload = false): array
         'token' => preg_replace('/[^a-f0-9]/', '', strtolower((string)($raw['token'] ?? ''))) ?? '',
         'label' => trim((string)($raw['label'] ?? 'ল্যাব')) ?: 'ল্যাব',
         'require_lab_first' => !array_key_exists('require_lab_first', $raw) || !empty($raw['require_lab_first']),
+        'lab_ready' => !empty($raw['lab_ready']),
         'updated_at' => (string)($raw['updated_at'] ?? ''),
     ];
     return $cached;
@@ -88,6 +90,7 @@ function ame_subdomain_lab_save(array $config): bool
         'token' => preg_replace('/[^a-f0-9]/', '', strtolower((string)($config['token'] ?? ''))) ?? '',
         'label' => trim((string)($config['label'] ?? 'ল্যাব')) ?: 'ল্যাব',
         'require_lab_first' => !array_key_exists('require_lab_first', $config) || !empty($config['require_lab_first']),
+        'lab_ready' => !empty($config['lab_ready']),
         'updated_at' => gmdate('c'),
     ];
     $ok = (bool)@file_put_contents(
@@ -293,10 +296,24 @@ function ame_subdomain_lab_fetch_remote_status(): array
     return $json;
 }
 
+function ame_lab_first_is_armed(): bool
+{
+    $cfg = ame_subdomain_lab_config();
+    if (empty($cfg['lab_ready']) || (isset($cfg['require_lab_first']) && $cfg['require_lab_first'] === false)) {
+        return false;
+    }
+    $hosts = (array)($cfg['hosts'] ?? []);
+    $token = (string)($cfg['token'] ?? '');
+    return $hosts !== [] && strlen($token) >= 16;
+}
+
 function ame_easy_update_require_lab_first(string $zipPath, array $post): array
 {
     if (ame_update_is_lab_lane()) {
         return ['ok' => true, 'lane' => 'lab'];
+    }
+    if (!ame_lab_first_is_armed()) {
+        return ['ok' => true, 'lane' => 'live', 'lab_missing' => true];
     }
     $cfg = ame_subdomain_lab_config();
     if (isset($cfg['require_lab_first']) && $cfg['require_lab_first'] === false) {
