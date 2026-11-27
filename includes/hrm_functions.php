@@ -529,6 +529,12 @@ function get_employee_login($db, $employee_id) {
     $res = $stmt->get_result();
     if ($res) {
         while ($row = $res->fetch_assoc()) {
+            if (function_exists('ame_user_is_purged') && ame_user_is_purged($row)) {
+                continue;
+            }
+            if (function_exists('ame_user_is_removed') && ame_user_is_removed($row)) {
+                continue;
+            }
             $rows[] = $row;
         }
     }
@@ -598,7 +604,7 @@ function sync_employee_as_engineer($db, $employee_id) {
 
     if ($existing) {
         $engRowId = (int)($existing['id'] ?? 0);
-        if ($isEng && $engRowId > 0) {
+        if ($engRowId > 0) {
             $update = $db->prepare("UPDATE engineers SET name = ?, phone = ?, status = ? WHERE id = ?");
             if ($update) {
                 $update->bind_param("sssi", $emp['name'], $emp['phone'], $eng_status, $engRowId);
@@ -906,16 +912,26 @@ function ensure_employee_for_user($db, $user_id) {
     $role = strtolower(trim((string)($user['role'] ?? '')));
     $employee_id = (int)($user['employee_id'] ?? 0);
     if ($employee_id > 0) {
-        $chk = $db->prepare("SELECT id FROM employees WHERE id = ?");
-        $chk->bind_param("i", $employee_id);
-        $chk->execute();
-        $ok = (bool)$chk->get_result()->fetch_assoc();
-        $chk->close();
-        if ($ok) {
+        $chk = $db->prepare("SELECT id, purged_at, removed_at FROM employees WHERE id = ?");
+        if (!$chk) {
+            $chk = $db->prepare("SELECT id FROM employees WHERE id = ?");
+        }
+        $live = false;
+        if ($chk) {
+            $chk->bind_param("i", $employee_id);
+            $chk->execute();
+            $empRow = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            $live = (bool) $empRow
+                && trim((string) ($empRow['purged_at'] ?? '')) === ''
+                && trim((string) ($empRow['removed_at'] ?? '')) === '';
+        }
+        if ($live) {
             ame_sync_user_employee_identity($db, $user_id, $employee_id);
             sync_employee_as_engineer($db, $employee_id);
             return $employee_id;
         }
+        $employee_id = 0;
     }
 
     $display = '';
@@ -930,6 +946,20 @@ function ensure_employee_for_user($db, $user_id) {
     $employee_id = 0;
     if ($phone !== '') {
         $employee_id = ame_find_employee_by_phone_or_name($db, $phone, '');
+        if ($employee_id > 0) {
+            $liveChk = @$db->prepare("SELECT purged_at, removed_at FROM employees WHERE id = ? LIMIT 1");
+            if ($liveChk) {
+                $liveChk->bind_param('i', $employee_id);
+                $liveChk->execute();
+                $lr = $liveChk->get_result()->fetch_assoc();
+                $liveChk->close();
+                if (!$lr
+                    || trim((string) ($lr['purged_at'] ?? '')) !== ''
+                    || trim((string) ($lr['removed_at'] ?? '')) !== '') {
+                    $employee_id = 0;
+                }
+            }
+        }
     }
     if ($employee_id <= 0) {
         $isEng = in_array($role, ['engineer', 'service', 'repair'], true) ? 1 : 0;
@@ -2140,16 +2170,148 @@ function ame_restore_employee($db, int $employee_id): ?string
 function ame_staff_pay_mode(array $emp): string
 {
     $p = strtolower(trim((string)($emp['payment_type'] ?? '')));
-    if (in_array($p, ['daily', 'monthly', 'percentage', 'work', 'mixed'], true)) {
-        return $p;
+    $st = strtolower(trim((string)($emp['salary_type'] ?? '')));
+    $salary = (float)($emp['salary'] ?? $emp['daily_rate'] ?? 0);
+    $monthly = (float)($emp['monthly_salary'] ?? 0);
+    $share = (float)($emp['service_share_percent'] ?? $emp['percent_rate'] ?? 0);
+
+    if (in_array($p, ['work', 'job', 'piece'], true)) {
+        return 'work';
     }
-    if ($p === 'daily') {
+    if (in_array($p, ['mixed', 'both'], true)) {
+        return 'mixed';
+    }
+    if (in_array($p, ['daily', 'day', 'fixed_daily'], true) || $st === 'daily') {
         return 'daily';
     }
-    if ($p === 'percentage') {
-        return 'percentage';
+    if (in_array($p, ['monthly', 'month', 'fixed_monthly'], true)) {
+        return 'monthly';
     }
-    return (($emp['salary_type'] ?? '') === 'daily') ? 'daily' : 'percentage';
+    if (in_array($p, ['fixed', 'determined', 'salary'], true)) {
+        return $st === 'daily' ? 'daily' : 'monthly';
+    }
+    if ($monthly > 0.009 && $share <= 0.009) {
+        return 'monthly';
+    }
+    if ($st === 'monthly' && $salary > 0.009 && $share <= 0.009) {
+        return 'monthly';
+    }
+    return 'percentage';
+}
+
+/** কর্মী তালিকার বেতন কলাম — পার্সেন্ট / দৈনিক / মাসিক আলাদা। */
+function ame_staff_pay_list_html(array $emp): string
+{
+    $mode = ame_staff_pay_mode($emp);
+    $small = '<br><small style="font-weight:normal; color:#666;">';
+    if ($mode === 'daily') {
+        return number_format((float)($emp['salary'] ?? 0), 2) . $small . '৳/দিন · দৈনিক</small>';
+    }
+    if ($mode === 'monthly') {
+        $amt = (float)($emp['salary'] ?? $emp['monthly_salary'] ?? 0);
+        return number_format($amt, 2) . $small . '৳/মাস · মাসিক</small>';
+    }
+    $pct = rtrim(rtrim(number_format((float)($emp['service_share_percent'] ?? 50), 2), '0'), '.');
+    return htmlspecialchars($pct, ENT_QUOTES, 'UTF-8') . '%' . $small . 'পার্সেন্ট</small>';
+}
+
+function ame_staff_pay_label(string $mode): string
+{
+    $m = ame_staff_pay_mode(['payment_type' => $mode]);
+    if ($m === 'daily') {
+        return 'দৈনিক বেতন';
+    }
+    if ($m === 'monthly') {
+        return 'মাসিক বেতন';
+    }
+    return 'পার্সেন্ট';
+}
+
+function ame_staff_is_fixed_pay(string $mode): bool
+{
+    return in_array(ame_staff_pay_mode(['payment_type' => $mode]), ['daily', 'monthly'], true);
+}
+
+/**
+ * প্রোফাইল থেকে বেতন: পার্সেন্ট, নির্ধারিত দৈনিক, অথবা নির্ধারিত মাসিক।
+ * নির্ধারিত কর্মীর সার্ভিস বিল থেকে পার্সেন্ট জমে না।
+ */
+function ame_apply_staff_pay_system(mysqli $db, int $employee_id, string $mode, float $share_percent, float $daily_rate): bool
+{
+    $employee_id = (int)$employee_id;
+    if ($employee_id <= 0) {
+        return false;
+    }
+    $mode = ame_staff_pay_mode(['payment_type' => $mode]);
+    $share = function_exists('ame_clamp_share_percent') ? ame_clamp_share_percent($share_percent) : max(0, min(100, round($share_percent, 2)));
+    $rate = round(max(0, $daily_rate), 2);
+    if ($mode === 'daily') {
+        $share = 0.0;
+        $salary = $rate;
+        $salary_type = 'daily';
+    } elseif ($mode === 'monthly') {
+        $share = 0.0;
+        $salary = $rate;
+        $salary_type = 'monthly';
+    } else {
+        $salary = 0.0;
+        $salary_type = 'monthly';
+        if ($share <= 0) {
+            $share = 50.0;
+        }
+    }
+    $stmt = $db->prepare(
+        'UPDATE employees SET payment_type = ?, salary_type = ?, salary = ?, service_share_percent = ? WHERE id = ?'
+    );
+    if (!$stmt) {
+        return false;
+    }
+    $stmt->bind_param('ssddi', $mode, $salary_type, $salary, $share, $employee_id);
+    $ok = $stmt->execute();
+    $stmt->close();
+    if (!$ok) {
+        return false;
+    }
+    if (is_file(__DIR__ . '/earnings_functions.php')) {
+        require_once __DIR__ . '/earnings_functions.php';
+    }
+    if (function_exists('ame_earnings_save_rule')) {
+        ame_earnings_save_rule($db, $employee_id, [
+            'worker_type' => 'artisan',
+            'payment_type' => $mode,
+            'percent_rate' => $share,
+            'daily_rate' => $mode === 'daily' ? $rate : 0.0,
+            'monthly_salary' => $mode === 'monthly' ? $rate : 0.0,
+        ]);
+    }
+    return true;
+}
+
+/**
+ * দৈনিক = ওই তারিখের পেমেন্ট। মাসিক/পার্সেন্ট = ওই মাসের পেমেন্ট।
+ *
+ * @param array<int, list<array<string,mixed>>> $by_emp
+ */
+function ame_staff_paid_salary_row(array $by_emp, int $employee_id, string $mode, string $month, string $pay_date): ?array
+{
+    $mode = ame_staff_pay_mode(['payment_type' => $mode]);
+    $rows = $by_emp[$employee_id] ?? [];
+    foreach ($rows as $row) {
+        $st = strtolower(trim((string)($row['status'] ?? 'paid')));
+        if (in_array($st, ['reversed', 'cancelled'], true)) {
+            continue;
+        }
+        if ($mode === 'daily') {
+            if ((string)($row['payment_date'] ?? '') === $pay_date) {
+                return $row;
+            }
+            continue;
+        }
+        if ((string)($row['month_year'] ?? '') === $month) {
+            return $row;
+        }
+    }
+    return null;
 }
 
 function ame_staff_present_days(mysqli $db, int $employee_id, string $ym): int
@@ -2255,11 +2417,13 @@ function ame_staff_work_ledger(mysqli $db, string $ym, int $employee_id = 0, str
     $day = trim($day);
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
         $ym = substr($day, 0, 7);
-        $from = $day;
-        $to = date('Y-m-d', strtotime($day . ' +1 day'));
+        $from = $day . ' 00:00:00';
+        $to = date('Y-m-d', strtotime($day . ' +1 day')) . ' 00:00:00';
     } else {
         $day = '';
         [$ym, $from, $to] = ame_month_bounds($ym);
+        $from = $from . ' 00:00:00';
+        $to = $to . ' 00:00:00';
     }
     $rows = [];
     $has_eng_name = false;
@@ -2268,8 +2432,8 @@ function ame_staff_work_ledger(mysqli $db, string $ym, int $employee_id = 0, str
         $has_eng_name = true;
     }
     $name_sql = $has_eng_name
-        ? "COALESCE(NULLIF(ss.engineer_name, ''), e.name, emp.name)"
-        : "COALESCE(e.name, emp.name)";
+        ? "COALESCE(NULLIF(TRIM(emp.name), ''), NULLIF(TRIM(e.name), ''), NULLIF(TRIM(ss.engineer_name), ''))"
+        : "COALESCE(NULLIF(TRIM(emp.name), ''), NULLIF(TRIM(e.name), ''))";
     $sql = "SELECT ss.id, ss.sale_id, ss.amount, ss.service_type, ss.engineer_id,
                    $name_sql AS worker_name,
                    emp.id AS employee_id,
@@ -2355,13 +2519,24 @@ function ame_staff_work_ledger(mysqli $db, string $ym, int $employee_id = 0, str
 
     $by_worker = [];
     $by_day = [];
+    $total_amount = 0.0;
     foreach ($rows as $r) {
+        $amt = (float)($r['amount'] ?? 0);
+        $total_amount += $amt;
         $name = trim((string)($r['worker_name'] ?? '')) !== '' ? (string)$r['worker_name'] : 'অজানা কর্মী';
         if (!isset($by_worker[$name])) {
-            $by_worker[$name] = ['name' => $name, 'jobs' => 0, 'amount' => 0.0];
+            $by_worker[$name] = [
+                'name' => $name,
+                'employee_id' => (int)($r['employee_id'] ?? 0),
+                'jobs' => 0,
+                'amount' => 0.0,
+            ];
         }
         $by_worker[$name]['jobs']++;
-        $by_worker[$name]['amount'] += (float)$r['amount'];
+        $by_worker[$name]['amount'] += $amt;
+        if ((int)$by_worker[$name]['employee_id'] <= 0 && (int)($r['employee_id'] ?? 0) > 0) {
+            $by_worker[$name]['employee_id'] = (int)$r['employee_id'];
+        }
         $when = (string)($r['created_at'] ?? '');
         $dkey = $when !== '' ? date('Y-m-d', strtotime($when)) : '';
         if ($dkey !== '') {
@@ -2369,7 +2544,7 @@ function ame_staff_work_ledger(mysqli $db, string $ym, int $employee_id = 0, str
                 $by_day[$dkey] = ['date' => $dkey, 'jobs' => 0, 'amount' => 0.0];
             }
             $by_day[$dkey]['jobs']++;
-            $by_day[$dkey]['amount'] += (float)$r['amount'];
+            $by_day[$dkey]['amount'] += $amt;
         }
     }
     krsort($by_day);
@@ -2382,7 +2557,7 @@ function ame_staff_work_ledger(mysqli $db, string $ym, int $employee_id = 0, str
         'rows' => $rows,
         'by_worker' => array_values($by_worker),
         'by_day' => array_values($by_day),
-        'total_amount' => array_sum(array_map(static fn($r) => (float)$r['amount'], $rows)),
+        'total_amount' => $total_amount,
         'total_jobs' => count($rows),
     ];
 }

@@ -23,10 +23,94 @@ if ($day !== '') {
 $id = (int)($_GET['id'] ?? 0);
 $q = trim((string)($_GET['q'] ?? ''));
 $data = ame_staff_work_ledger($db, $month, $id, $q, $day);
-$workers = $db->query("SELECT id, name, employee_code FROM employees WHERE removed_at IS NULL ORDER BY name ASC LIMIT 400");
+
+$payMap = [];
+$paySql = @$db->query(
+    "SELECT id, name, payment_type, salary_type, salary, service_share_percent
+     FROM employees
+     WHERE removed_at IS NULL
+     ORDER BY name ASC
+     LIMIT 500"
+);
+if (!$paySql) {
+    $paySql = @$db->query(
+        "SELECT id, name, payment_type, salary_type, salary, service_share_percent
+         FROM employees
+         ORDER BY name ASC
+         LIMIT 500"
+    );
+}
+if ($paySql) {
+    while ($er = $paySql->fetch_assoc()) {
+        $eid = (int)$er['id'];
+        $mode = function_exists('ame_staff_pay_mode') ? ame_staff_pay_mode($er) : 'percentage';
+        $pct = (float)($er['service_share_percent'] ?? 50);
+        if ($pct < 0) {
+            $pct = 0;
+        }
+        if ($pct > 100) {
+            $pct = 100;
+        }
+        $payMap[$eid] = [
+            'id' => $eid,
+            'name' => (string)$er['name'],
+            'mode' => $mode,
+            'percent' => $pct,
+            'salary' => (float)($er['salary'] ?? 0),
+        ];
+    }
+}
+
+$modeLabel = static function (string $mode): string {
+    if (function_exists('ame_staff_pay_label')) {
+        if ($mode === 'work') {
+            return 'কাজ ভিত্তিক';
+        }
+        if ($mode === 'mixed') {
+            return 'মিশ্র বেতন';
+        }
+        return ame_staff_pay_label($mode);
+    }
+    return [
+        'daily' => 'দৈনিক বেতন',
+        'monthly' => 'মাসিক বেতন',
+        'percentage' => 'পার্সেন্ট',
+        'work' => 'কাজ ভিত্তিক',
+        'mixed' => 'মিশ্র বেতন',
+    ][$mode] ?? $mode;
+};
+
+$isPercentMode = static function (string $mode): bool {
+    return !in_array($mode, ['daily', 'monthly'], true);
+};
+
+$payForRow = static function (array $r) use ($payMap, $isPercentMode): array {
+    $eid = (int)($r['employee_id'] ?? 0);
+    $info = $eid > 0 && isset($payMap[$eid]) ? $payMap[$eid] : [
+        'mode' => 'percentage',
+        'percent' => 50.0,
+        'salary' => 0.0,
+    ];
+    $bill = (float)($r['amount'] ?? 0);
+    $mode = (string)$info['mode'];
+    $share = 0.0;
+    if ($isPercentMode($mode)) {
+        $share = round($bill * ((float)$info['percent'] / 100), 2);
+    }
+    return [$mode, (float)$info['percent'], $bill, $share, $info];
+};
+
+$workers = @$db->query(
+    "SELECT id, name, employee_code FROM employees WHERE removed_at IS NULL ORDER BY name ASC LIMIT 400"
+);
+if (!$workers) {
+    $workers = @$db->query("SELECT id, name FROM employees ORDER BY name ASC LIMIT 400");
+}
 
 $isDay = $day !== '';
 $dayLabel = $isDay ? date('d/m/Y', strtotime($day)) : '';
+$yesterday = date('Y-m-d', strtotime('-1 day'));
+
 $qsBase = static function (array $extra) use ($id, $q, $month, $day): string {
     $p = [];
     if ($q !== '') {
@@ -39,7 +123,7 @@ $qsBase = static function (array $extra) use ($id, $q, $month, $day): string {
         $p['day'] = $extra['day'];
         $p['month'] = substr((string)$extra['day'], 0, 7);
     } elseif (array_key_exists('day', $extra) && $extra['day'] === '') {
-        $p['month'] = $extra['month'] ?? $month;
+        $p['month'] = (string)($extra['month'] ?? $month);
     } else {
         if ($day !== '') {
             $p['day'] = $day;
@@ -49,13 +133,46 @@ $qsBase = static function (array $extra) use ($id, $q, $month, $day): string {
     return http_build_query($p);
 };
 
+$shareTotal = 0.0;
+$billTotal = (float)$data['total_amount'];
+$fixedDailyDue = 0.0;
+$seenFixed = [];
+foreach ($data['rows'] as $r) {
+    [$mode, $pct, $bill, $share] = $payForRow($r);
+    $shareTotal += $share;
+    $eid = (int)($r['employee_id'] ?? 0);
+    if ($isDay && $mode === 'daily' && $eid > 0 && empty($seenFixed[$eid])) {
+        $seenFixed[$eid] = true;
+        $fixedDailyDue += (float)($payMap[$eid]['salary'] ?? 0);
+    }
+}
+
+$workerCards = [];
+foreach ($data['by_worker'] as $sum) {
+    $eid = (int)($sum['employee_id'] ?? 0);
+    $info = $eid > 0 && isset($payMap[$eid]) ? $payMap[$eid] : ['mode' => 'percentage', 'percent' => 50.0, 'salary' => 0.0];
+    $mode = (string)$info['mode'];
+    $bill = (float)$sum['amount'];
+    $share = $isPercentMode($mode) ? round($bill * ((float)$info['percent'] / 100), 2) : 0.0;
+    $workerCards[] = [
+        'name' => (string)$sum['name'],
+        'jobs' => (int)$sum['jobs'],
+        'bill' => $bill,
+        'share' => $share,
+        'mode' => $mode,
+        'percent' => (float)$info['percent'],
+        'salary' => (float)$info['salary'],
+        'label' => $modeLabel($mode),
+    ];
+}
+
 include '../../partials/header.php';
 ?>
 <style>
-.wl { padding:12px 12px 28px; }
+.wl { padding:12px 12px 32px; max-width:1180px; margin:0 auto; }
 .wl-head { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
 .wl-head h1 { margin:0; font-size:22px; color:#0b1e4d; }
-.wl-head p { margin:4px 0 0; color:#64748b; font-size:13px; }
+.wl-head p { margin:4px 0 0; color:#64748b; font-size:13px; line-height:1.45; }
 .wl-nav { display:flex; gap:8px; flex-wrap:wrap; }
 .wl-nav a { background:#EFE6D4; color:#3D2A12; text-decoration:none; padding:8px 12px; border-radius:8px; font-weight:700; font-size:13px; border:1px solid #D4C4A8; }
 .wl-bar { display:grid; grid-template-columns:1.2fr .9fr .8fr .7fr auto; gap:8px; background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:12px; margin-bottom:10px; }
@@ -65,14 +182,17 @@ include '../../partials/header.php';
 .wl-chips-nav { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px; }
 .wl-chips-nav a { display:inline-flex; align-items:center; min-height:36px; padding:6px 12px; border-radius:999px; border:1px solid #cbd5e1; background:#fff; color:#1e3a8a; text-decoration:none; font-size:13px; font-weight:800; }
 .wl-chips-nav a.on { background:#1e3a8a; color:#fff; border-color:#1e3a8a; }
-.wl-kpi { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+.wl-kpi { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
 .wl-card { background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:14px; }
 .wl-card small { color:#64748b; font-size:11px; }
-.wl-card b { display:block; font-size:20px; color:#0b1e4d; }
+.wl-card b { display:block; font-size:18px; color:#0b1e4d; word-break:break-word; }
 .wl-card.is-day { background:#ecfdf5; border-color:#86efac; }
 .wl-card.is-day b { color:#166534; }
-.wl-chips { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px; }
-.wl-chip { background:#eef2ff; color:#1e3a8a; border-radius:999px; padding:6px 10px; font-size:12px; font-weight:700; }
+.wl-note { margin:0 0 12px; font-size:13px; color:#475569; background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:10px 12px; }
+.wl-people { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px; }
+.wl-person { background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:10px 12px; min-width:160px; }
+.wl-person small { display:block; color:#64748b; font-size:11px; font-weight:700; }
+.wl-person b { display:block; font-size:15px; color:#0b1e4d; }
 .wl-daybox { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px; }
 .wl-daybox a { background:#fff; border:1px solid #dbe4f0; border-radius:12px; padding:8px 12px; text-decoration:none; color:#0b1e4d; min-width:140px; }
 .wl-daybox a.on { border-color:#166534; background:#ecfdf5; }
@@ -83,7 +203,9 @@ include '../../partials/header.php';
 .wl-table th { color:#475569; font-size:11px; }
 .wl-table tr.wl-sub td { background:#f8fafc; font-weight:900; border-top:2px solid #cbd5e1; color:#0f172a; }
 .wl-empty { padding:24px; text-align:center; color:#64748b; }
-@media (max-width:900px) {
+.wl-tag { display:inline-block; margin-top:4px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:800; background:#eef2ff; color:#1e3a8a; }
+.wl-tag.fix { background:#fff7ed; color:#9a3412; }
+@media (max-width:980px) {
   .wl-bar, .wl-kpi { grid-template-columns:1fr 1fr; }
   .wl-go { grid-column:1 / -1; }
 }
@@ -92,7 +214,7 @@ include '../../partials/header.php';
     <div class="wl-head">
         <div>
             <h1>কাজের হিসাব</h1>
-            <p>সব কর্মী ও সব ইনভয়েস দেখতে পারবেন — নির্ধারিত তারিখ বেছে দৈনিক মোট টাকা দেখুন।</p>
+            <p>ইঞ্জিনিয়ার ও কর্মীর মেরামত বিল — তারিখ বেছে দৈনিক মোট দেখুন। পার্সেন্ট কর্মীর পাওনা বিল থেকে হিসাব হয়। নির্ধারিত বেতনের কর্মীর বিল শুধু কাজের হিসাব, বেতন আলাদা।</p>
         </div>
         <div class="wl-nav">
             <a href="pay_salary.php">বেতন প্রদান</a>
@@ -110,7 +232,7 @@ include '../../partials/header.php';
                 <option value="0">সব কর্মী</option>
                 <?php if ($workers): while ($w = $workers->fetch_assoc()): ?>
                     <option value="<?php echo (int)$w['id']; ?>" <?php echo $id === (int)$w['id'] ? 'selected' : ''; ?>>
-                        <?php echo $h($w['name'] . ' · ' . ($w['employee_code'] ?? '')); ?>
+                        <?php echo $h($w['name'] . (!empty($w['employee_code']) ? ' · ' . $w['employee_code'] : '')); ?>
                     </option>
                 <?php endwhile; endif; ?>
             </select>
@@ -127,24 +249,47 @@ include '../../partials/header.php';
     </form>
     <div class="wl-chips-nav">
         <a class="<?php echo $day === $today ? 'on' : ''; ?>" href="?<?php echo $h($qsBase(['day' => $today])); ?>">আজ</a>
-        <a class="<?php echo $day === date('Y-m-d', strtotime('-1 day')) ? 'on' : ''; ?>" href="?<?php echo $h($qsBase(['day' => date('Y-m-d', strtotime('-1 day'))])); ?>">গতকাল</a>
+        <a class="<?php echo $day === $yesterday ? 'on' : ''; ?>" href="?<?php echo $h($qsBase(['day' => $yesterday])); ?>">গতকাল</a>
         <a class="<?php echo $day === '' ? 'on' : ''; ?>" href="?<?php echo $h($qsBase(['day' => '', 'month' => $month])); ?>">পুরো মাস</a>
     </div>
     <div class="wl-kpi">
         <div class="wl-card"><small>মোট কাজ</small><b><?php echo (int)$data['total_jobs']; ?></b></div>
         <div class="wl-card<?php echo $isDay ? ' is-day' : ''; ?>">
-            <small><?php echo $isDay ? 'দৈনিক মোট টাকা' : 'মোট টাকা'; ?></small>
-            <b>৳ <?php echo number_format((float)$data['total_amount'], 2); ?></b>
+            <small><?php echo $isDay ? 'দৈনিক মেরামত বিল' : 'মেরামত বিল'; ?></small>
+            <b>৳ <?php echo number_format($billTotal, 2); ?></b>
         </div>
         <div class="wl-card<?php echo $isDay ? ' is-day' : ''; ?>">
+            <small>পার্সেন্ট পাওনা</small>
+            <b>৳ <?php echo number_format($shareTotal, 2); ?></b>
+        </div>
+        <div class="wl-card">
             <small><?php echo $isDay ? 'তারিখ' : 'মাস'; ?></small>
             <b><?php echo $isDay ? $h($dayLabel) : $h($month); ?></b>
         </div>
     </div>
-    <?php if (!empty($data['by_worker'])): ?>
-    <div class="wl-chips">
-        <?php foreach ($data['by_worker'] as $sum): ?>
-            <span class="wl-chip"><?php echo $h($sum['name']); ?> · <?php echo (int)$sum['jobs']; ?> কাজ · ৳ <?php echo number_format((float)$sum['amount'], 0); ?></span>
+    <p class="wl-note">
+        পার্সেন্ট কর্মী: বিল × শতাংশ = পাওনা।
+        দৈনিক বেতন: কাজের বিল পাওনায় যোগ হয় না<?php echo $isDay && $fixedDailyDue > 0 ? ' · আজকের নির্ধারিত দৈনিক বেতন ৳ ' . number_format($fixedDailyDue, 2) : ''; ?>।
+        মাসিক বেতন: মাস শেষে বেতন প্রদান থেকে দেওয়া হয়।
+    </p>
+    <?php if ($workerCards): ?>
+    <div class="wl-people">
+        <?php foreach ($workerCards as $card): ?>
+            <div class="wl-person">
+                <b><?php echo $h($card['name']); ?></b>
+                <span class="wl-tag<?php echo $isPercentMode($card['mode']) ? '' : ' fix'; ?>">
+                    <?php echo $h($card['label']); ?>
+                    <?php echo $isPercentMode($card['mode']) ? ' · ' . rtrim(rtrim(number_format($card['percent'], 2), '0'), '.') . '%' : ''; ?>
+                </span>
+                <small><?php echo (int)$card['jobs']; ?> কাজ · বিল ৳ <?php echo number_format($card['bill'], 2); ?></small>
+                <?php if ($isPercentMode($card['mode'])): ?>
+                    <small>পাওনা ৳ <?php echo number_format($card['share'], 2); ?></small>
+                <?php elseif ($card['mode'] === 'daily'): ?>
+                    <small>দৈনিক ৳ <?php echo number_format($card['salary'], 2); ?></small>
+                <?php else: ?>
+                    <small>মাসিক ৳ <?php echo number_format($card['salary'], 2); ?></small>
+                <?php endif; ?>
+            </div>
         <?php endforeach; ?>
     </div>
     <?php endif; ?>
@@ -160,38 +305,43 @@ include '../../partials/header.php';
     <?php endif; ?>
     <div class="wl-card" style="overflow:auto;">
         <?php if (empty($data['rows'])): ?>
-            <div class="wl-empty"><?php echo $isDay ? 'এই তারিখে কোনো গাড়ির কাজ পাওয়া যায়নি।' : 'এই মাসে কোনো গাড়ির কাজ পাওয়া যায়নি।'; ?></div>
+            <div class="wl-empty"><?php echo $isDay ? 'এই তারিখে কোনো মেরামতের কাজ পাওয়া যায়নি।' : 'এই মাসে কোনো মেরামতের কাজ পাওয়া যায়নি।'; ?></div>
         <?php else: ?>
         <table class="wl-table">
             <thead>
                 <tr>
                     <th>তারিখ</th>
                     <th>কর্মী</th>
+                    <th>ধরন</th>
                     <th>গাড়ি</th>
                     <th>কাজ</th>
                     <th>ইনভয়েস</th>
-                    <th>টাকা</th>
+                    <th>বিল</th>
+                    <th>পাওনা</th>
                 </tr>
             </thead>
             <tbody>
             <?php
             $lastDay = null;
-            $dayAmt = 0.0;
+            $dayBill = 0.0;
+            $dayShare = 0.0;
             $dayJobs = 0;
-            $flushDay = static function (string $label, int $jobs, float $amt) use ($h): void {
-                echo '<tr class="wl-sub"><td colspan="5">দৈনিক মোট · ' . $h($label) . ' · ' . (int)$jobs . ' কাজ</td><td><b>৳ ' . number_format($amt, 2) . '</b></td></tr>';
-            };
             foreach ($data['rows'] as $r):
+                [$mode, $pct, $bill, $share] = $payForRow($r);
                 $when = (string)($r['created_at'] ?? '');
                 $dkey = $when !== '' ? date('Y-m-d', strtotime($when)) : '';
                 $when_l = $when !== '' ? date('d/m/Y', strtotime($when)) : '—';
-                if (!$isDay && $lastDay !== null && $dkey !== $lastDay) {
-                    $flushDay(date('d/m/Y', strtotime($lastDay)), $dayJobs, $dayAmt);
-                    $dayAmt = 0.0;
+                if (!$isDay && $lastDay !== null && $dkey !== '' && $dkey !== $lastDay) {
+                    echo '<tr class="wl-sub"><td colspan="6">দৈনিক মোট · ' . $h(date('d/m/Y', strtotime($lastDay))) . ' · ' . (int)$dayJobs . ' কাজ</td><td>৳ ' . number_format($dayBill, 2) . '</td><td>৳ ' . number_format($dayShare, 2) . '</td></tr>';
+                    $dayBill = 0.0;
+                    $dayShare = 0.0;
                     $dayJobs = 0;
                 }
-                $lastDay = $dkey !== '' ? $dkey : $lastDay;
-                $dayAmt += (float)$r['amount'];
+                if ($dkey !== '') {
+                    $lastDay = $dkey;
+                }
+                $dayBill += $bill;
+                $dayShare += $share;
                 $dayJobs++;
                 $house = trim((string)($r['house_name'] ?? 'অজানা গাড়ি'));
                 $addr = trim((string)($r['house_address'] ?? ''));
@@ -199,10 +349,17 @@ include '../../partials/header.php';
                 if ($inv === '' && !empty($r['sale_id'])) {
                     $inv = 'INV-' . (int)$r['sale_id'];
                 }
+                $dueTxt = $isPercentMode($mode)
+                    ? '৳ ' . number_format($share, 2)
+                    : '—';
                 ?>
                 <tr>
                     <td><?php echo $h($when_l); ?></td>
                     <td><b><?php echo $h((string)($r['worker_name'] ?? 'অজানা কর্মী')); ?></b></td>
+                    <td>
+                        <?php echo $h($modeLabel($mode)); ?>
+                        <?php if ($isPercentMode($mode)): ?><br><small><?php echo $h(rtrim(rtrim(number_format($pct, 2), '0'), '.')); ?>%</small><?php endif; ?>
+                    </td>
                     <td>
                         <b><?php echo $h($house); ?></b>
                         <?php if ($addr !== ''): ?><br><small><?php echo $h($addr); ?></small><?php endif; ?>
@@ -211,14 +368,16 @@ include '../../partials/header.php';
                     <td><?php if (!empty($r['sale_id'])): ?>
                         <a href="/modules/sales/invoice.php?id=<?php echo (int)$r['sale_id']; ?>"><?php echo $h($inv !== '' ? $inv : 'দেখুন'); ?></a>
                     <?php else: ?>—<?php endif; ?></td>
-                    <td><b>৳ <?php echo number_format((float)$r['amount'], 2); ?></b></td>
+                    <td><b>৳ <?php echo number_format($bill, 2); ?></b></td>
+                    <td><?php echo $dueTxt; ?></td>
                 </tr>
-            <?php endforeach;
+            <?php
+            endforeach;
             if (!$isDay && $lastDay !== null) {
-                $flushDay(date('d/m/Y', strtotime($lastDay)), $dayJobs, $dayAmt);
+                echo '<tr class="wl-sub"><td colspan="6">দৈনিক মোট · ' . $h(date('d/m/Y', strtotime($lastDay))) . ' · ' . (int)$dayJobs . ' কাজ</td><td>৳ ' . number_format($dayBill, 2) . '</td><td>৳ ' . number_format($dayShare, 2) . '</td></tr>';
             }
             if ($isDay) {
-                echo '<tr class="wl-sub"><td colspan="5">দৈনিক মোট টাকা · ' . $h($dayLabel) . '</td><td><b>৳ ' . number_format((float)$data['total_amount'], 2) . '</b></td></tr>';
+                echo '<tr class="wl-sub"><td colspan="6">দৈনিক মোট · ' . $h($dayLabel) . '</td><td>৳ ' . number_format($billTotal, 2) . '</td><td>৳ ' . number_format($shareTotal, 2) . '</td></tr>';
             }
             ?>
             </tbody>
