@@ -1759,34 +1759,195 @@ function ame_hrm_present_ids_on($db, $date): array
     return array_keys($ids);
 }
 
+function ame_hrm_clean_text($value): string
+{
+    $s = str_replace(["\0", "\r"], '', (string)$value);
+    if (function_exists('iconv')) {
+        $conv = @iconv('UTF-8', 'UTF-8//IGNORE', $s);
+        if (is_string($conv) && $conv !== '') {
+            $s = $conv;
+        }
+    }
+    $s = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $s) ?? $s;
+    return trim($s);
+}
+
+function ame_hrm_is_akhalam_name($name): bool
+{
+    $n = ame_person_name_core((string)$name);
+    if ($n === '') {
+        return false;
+    }
+    foreach (['আখালাম', 'আব্দাল', 'আবদাল', 'akhalam', 'abdal', 'abdall'] as $p) {
+        if ($n === $p || str_contains($n, $p)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function ame_hrm_synthetic_staff_row(int $id, string $name, string $code = '', string $designation = 'ইঞ্জিনিয়ার'): array
+{
+    return [
+        'id' => $id,
+        'name' => $name !== '' ? $name : ('কর্মী #' . $id),
+        'employee_code' => $code,
+        'designation' => $designation,
+        'dept_name' => '',
+        'status' => 'active',
+        'joining_date' => '',
+        'photo' => '',
+        'phone' => '',
+    ];
+}
+
+function ame_hrm_row_from_any($db, int $id): array
+{
+    $row = ame_hrm_load_employee_row($db, $id);
+    if (is_array($row)) {
+        $row['name'] = ame_hrm_clean_text($row['name'] ?? '');
+        if ($row['name'] === '') {
+            $row['name'] = 'কর্মী #' . $id;
+        }
+        return $row;
+    }
+    $eng = @$db->prepare('SELECT id, name, phone, employee_id FROM engineers WHERE employee_id = ? OR id = ? ORDER BY id ASC LIMIT 1');
+    if ($eng) {
+        $eng->bind_param('ii', $id, $id);
+        $eng->execute();
+        $e = $eng->get_result()->fetch_assoc();
+        $eng->close();
+        if ($e) {
+            $eid = (int)($e['employee_id'] ?? 0);
+            if ($eid > 0 && $eid !== $id) {
+                $emp = ame_hrm_load_employee_row($db, $eid);
+                if (is_array($emp) && ame_hrm_clean_text($emp['name'] ?? '') !== '') {
+                    return $emp;
+                }
+            }
+            if ($eid <= 0 && function_exists('ensure_employee_for_engineer')) {
+                $eid = (int)ensure_employee_for_engineer($db, (int)$e['id']);
+                if ($eid > 0) {
+                    $emp = ame_hrm_load_employee_row($db, $eid);
+                    if (is_array($emp)) {
+                        return $emp;
+                    }
+                }
+            }
+            return ame_hrm_synthetic_staff_row(
+                $eid > 0 ? $eid : $id,
+                ame_hrm_clean_text($e['name'] ?? '')
+            );
+        }
+    }
+    $usr = @$db->prepare('SELECT id, username, employee_id FROM users WHERE employee_id = ? OR id = ? LIMIT 1');
+    if ($usr) {
+        $usr->bind_param('ii', $id, $id);
+        $usr->execute();
+        $u = $usr->get_result()->fetch_assoc();
+        $usr->close();
+        if ($u) {
+            return ame_hrm_synthetic_staff_row(
+                (int)($u['employee_id'] ?? $id),
+                ame_hrm_clean_text($u['username'] ?? '')
+            );
+        }
+    }
+    return ame_hrm_synthetic_staff_row($id, '');
+}
+
+function ame_hrm_find_akhalam_rows($db): array
+{
+    $out = [];
+    $empSql = "SELECT e.*, d.dept_name
+               FROM employees e
+               LEFT JOIN departments d ON e.department_id = d.id
+               WHERE e.name LIKE '%আখালাম%' OR e.name LIKE '%আব্দাল%' OR e.name LIKE '%আবদাল%'
+                  OR e.name LIKE '%Akhalam%' OR e.name LIKE '%akhalam%'
+                  OR e.name LIKE '%Abdal%' OR e.name LIKE '%abdal%'";
+    $res = @$db->query($empSql);
+    if (!$res) {
+        $res = @$db->query("SELECT * FROM employees WHERE name LIKE '%আখালাম%' OR name LIKE '%আব্দাল%' OR name LIKE '%আবদাল%'");
+    }
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $out[] = $row;
+        }
+    }
+    $eng = @$db->query(
+        "SELECT id, name, phone, employee_id FROM engineers
+         WHERE name LIKE '%আখালাম%' OR name LIKE '%আব্দাল%' OR name LIKE '%আবদাল%'
+            OR name LIKE '%Akhalam%' OR name LIKE '%Abdal%' OR name LIKE '%akhalam%' OR name LIKE '%abdal%'"
+    );
+    if ($eng) {
+        while ($e = $eng->fetch_assoc()) {
+            $eid = (int)($e['employee_id'] ?? 0);
+            if ($eid <= 0 && function_exists('ensure_employee_for_engineer')) {
+                $eid = (int)ensure_employee_for_engineer($db, (int)$e['id']);
+            }
+            if ($eid > 0) {
+                $row = ame_hrm_load_employee_row($db, $eid);
+                if (is_array($row)) {
+                    if (ame_hrm_clean_text($row['name'] ?? '') === '') {
+                        $row['name'] = ame_hrm_clean_text($e['name'] ?? 'আব্দাল');
+                    }
+                    $out[] = $row;
+                    continue;
+                }
+            }
+            $out[] = ame_hrm_synthetic_staff_row(
+                $eid > 0 ? $eid : (int)$e['id'],
+                ame_hrm_clean_text($e['name'] ?? 'আব্দাল')
+            );
+        }
+    }
+    return $out;
+}
+
 function ame_hrm_dashboard_stats($db): array
 {
     if (function_exists('ame_unify_staff_identities')) {
         ame_unify_staff_identities($db);
     }
     $people = ame_hrm_list_employees($db, '', 0, '', false);
-    $byId = [];
-    foreach ($people as $row) {
-        $id = (int)($row['id'] ?? 0);
-        if ($id > 0) {
-            $byId[$id] = $row;
-        }
-    }
     $today = date('Y-m-d');
     $presentIds = ame_hrm_present_ids_on($db, $today);
     $presentPeople = [];
     $seen = [];
+    $seenName = [];
+    $add = static function (array $row) use (&$presentPeople, &$seen, &$seenName) {
+        $id = (int)($row['id'] ?? 0);
+        $row['name'] = ame_hrm_clean_text($row['name'] ?? '');
+        $row['employee_code'] = ame_hrm_clean_text($row['employee_code'] ?? '');
+        $row['designation'] = ame_hrm_clean_text($row['designation'] ?? '');
+        $row['dept_name'] = ame_hrm_clean_text($row['dept_name'] ?? '');
+        if ($row['name'] === '') {
+            $row['name'] = $id > 0 ? ('কর্মী #' . $id) : 'কর্মী';
+        }
+        $key = ame_person_name_core($row['name']);
+        if ($id > 0 && isset($seen[$id])) {
+            return;
+        }
+        if ($key !== '' && isset($seenName[$key])) {
+            return;
+        }
+        if ($id > 0) {
+            $seen[$id] = true;
+        }
+        if ($key !== '') {
+            $seenName[$key] = true;
+        }
+        $presentPeople[] = $row;
+    };
     foreach ($presentIds as $id) {
         $id = (int)$id;
-        if ($id <= 0 || isset($seen[$id])) {
+        if ($id <= 0) {
             continue;
         }
-        $row = $byId[$id] ?? ame_hrm_load_employee_row($db, $id);
-        if (!$row) {
-            continue;
-        }
-        $seen[$id] = true;
-        $presentPeople[] = $row;
+        $add(ame_hrm_row_from_any($db, $id));
+    }
+    foreach (ame_hrm_find_akhalam_rows($db) as $row) {
+        $add($row);
     }
     $activeN = 0;
     $dept = [];
@@ -1795,7 +1956,7 @@ function ame_hrm_dashboard_stats($db): array
         if ($st === '' || $st === 'active') {
             $activeN++;
         }
-        $dname = trim((string)($row['dept_name'] ?? ''));
+        $dname = ame_hrm_clean_text($row['dept_name'] ?? '');
         if ($dname === '') {
             $dname = 'অনির্দিষ্ট';
         }

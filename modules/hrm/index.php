@@ -258,20 +258,32 @@ if ($recent_rows === []) {
             <tbody>
                 <?php if ($recent_rows !== []): ?>
                     <?php foreach ($recent_rows as $r):
-                        $photo_url = !empty($r['photo']) ? '/uploads/employees/' . rawurlencode($r['photo']) : '/assets/img/user-placeholder.png';
+                        $photo_url = !empty($r['photo']) ? '/uploads/employees/' . rawurlencode((string)$r['photo']) : '/assets/img/user-placeholder.png';
                         $is_active = ($r['status'] ?? 'active') === 'active';
+                        $nm = function_exists('ame_hrm_clean_text') ? ame_hrm_clean_text($r['name'] ?? '') : trim((string)($r['name'] ?? ''));
+                        if ($nm === '') {
+                            $nm = 'কর্মী';
+                        }
+                        $code = trim((string)($r['employee_code'] ?? ''));
+                        $deptn = trim((string)($r['dept_name'] ?? ''));
+                        $desig = trim((string)($r['designation'] ?? ''));
+                        $jd = trim((string)($r['joining_date'] ?? ''));
+                        $jdShow = '-';
+                        if ($jd !== '' && $jd !== '0000-00-00' && strtotime($jd) !== false) {
+                            $jdShow = date('d M Y', strtotime($jd));
+                        }
                     ?>
-                    <tr>
-                        <td><?php echo htmlspecialchars((string)($r['employee_code'] ?? '-'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+                    <tr style="min-height:48px;">
+                        <td><?php echo htmlspecialchars($code !== '' ? $code : '-', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
                         <td>
                             <div class="hd-emp-name-cell">
-                                <img class="hd-emp-photo" src="<?php echo htmlspecialchars($photo_url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" onerror="this.style.display='none'">
-                                <b><?php echo htmlspecialchars((string)($r['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></b>
+                                <img class="hd-emp-photo" src="<?php echo htmlspecialchars($photo_url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" alt="" onerror="this.style.display='none'">
+                                <b><?php echo htmlspecialchars($nm, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></b>
                             </div>
                         </td>
-                        <td><?php echo htmlspecialchars((string)($r['dept_name'] ?? '') !== '' ? (string)$r['dept_name'] : '-', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
-                        <td><?php echo htmlspecialchars((string)($r['designation'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
-                        <td><?php echo !empty($r['joining_date']) ? date('d M Y', strtotime($r['joining_date'])) : '-'; ?></td>
+                        <td><?php echo htmlspecialchars($deptn !== '' ? $deptn : '-', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+                        <td><?php echo htmlspecialchars($desig !== '' ? $desig : '-', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+                        <td><?php echo htmlspecialchars($jdShow, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
                         <td><span class="hd-status-badge <?php echo $is_active ? 'active' : 'inactive'; ?>"><?php echo $is_active ? 'সক্রিয়' : 'নিষ্ক্রিয়'; ?></span></td>
                         <td class="hd-action-icons">
                             <a href="employee_profile.php?id=<?php echo (int)$r['id']; ?>" title="প্রোফাইল">👁️</a>
